@@ -29,4 +29,8 @@ $callbacks = [
         'hook' => \local_entities\hook\collect_occupations::class,
         'callback' => [\bookingextension_examplanning\local\occupations::class, 'collect'],
     ],
+    [
+        'hook' => \core\hook\navigation\primary_extend::class,
+        'callback' => [\bookingextension_examplanning\hook_callbacks::class, 'primary_extend'],
+    ],
 ];

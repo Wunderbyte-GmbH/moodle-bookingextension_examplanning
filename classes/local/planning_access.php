@@ -24,6 +24,9 @@ namespace bookingextension_examplanning\local;
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class planning_access {
+    /** @var string Capability to plan the exams of one option. */
+    public const CAPABILITY = 'bookingextension/examplanning:plan';
+
     /**
      * May the user plan the exams of the option?
      *
@@ -38,11 +41,7 @@ final class planning_access {
         if ($userid <= 0 || isguestuser($userid)) {
             return false;
         }
-        if (in_array($userid, examiner::trainer_userids($optionid), true)) {
-            return true;
-        }
-        $settings = \mod_booking\singleton_service::get_instance_of_booking_option_settings($optionid);
-        return has_capability('mod/booking:updatebooking', \context_module::instance((int)$settings->cmid), $userid);
+        return has_capability(self::CAPABILITY, self::context($optionid), $userid);
     }
 
     /**
@@ -53,15 +52,17 @@ final class planning_access {
      * @throws \required_capability_exception
      */
     public static function require_plan(int $optionid): void {
-        if (self::can_plan($optionid)) {
-            return;
-        }
+        require_capability(self::CAPABILITY, self::context($optionid));
+    }
+
+    /**
+     * The context of the booking instance of the option.
+     *
+     * @param int $optionid
+     * @return \context_module
+     */
+    private static function context(int $optionid): \context_module {
         $settings = \mod_booking\singleton_service::get_instance_of_booking_option_settings($optionid);
-        throw new \required_capability_exception(
-            \context_module::instance((int)$settings->cmid),
-            'mod/booking:updatebooking',
-            'nopermissions',
-            ''
-        );
+        return \context_module::instance((int)$settings->cmid);
     }
 }

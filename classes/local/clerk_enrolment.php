@@ -19,17 +19,20 @@ namespace bookingextension_examplanning\local;
 use mod_booking\singleton_service;
 
 /**
- * Gives the clerk of a booked exam access to the course, so the clerk can attend the online exam, and takes it back.
+ * Gives the clerks access to the course of their exams, so they can attend the online exam, and takes it back.
  *
- * The clerk is enrolled as non-editing teacher in the course of the option, or in the course of the booking instance
- * if the option has none. Only whom the extension enrolled is unenrolled again, and only when no other booked exam
- * in the same course needs it.
+ * It works by comparing per course: the clerks of the booked exams, and those of the current distribution if it was
+ * made with "enrol the clerks", should be in the course. Who is missing is enrolled as non-editing teacher; whom the
+ * extension enrolled and who is no longer needed is unenrolled. Who was in the course before stays as they are.
  *
  * @package     bookingextension_examplanning
  * @copyright   2026 Wunderbyte GmbH <info@wunderbyte.at>
  * @license     http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 final class clerk_enrolment {
+    /** @var string Table of the clerks the extension enrolled. */
+    public const TABLE = 'bookingextension_examplanning_enrol';
+
     /**
      * The course of the exams of an option.
      *
@@ -46,72 +49,121 @@ final class clerk_enrolment {
     }
 
     /**
-     * Enrols the clerk of a booked exam, if the clerk is not in the course yet.
+     * After the booking of an exam: brings the course of it up to date.
      *
      * @param int $staffid the row of the clerk in the table of the booked exams
      * @return void
      */
     public static function enrol(int $staffid): void {
         global $DB;
-
-        $row = $DB->get_record(occupations::TABLE, ['id' => $staffid]);
-        if (!$row || $row->role !== 'clerk') {
-            return;
+        $optionid = (int)$DB->get_field(occupations::TABLE, 'optionid', ['id' => $staffid]);
+        if ($optionid > 0) {
+            self::sync_course(self::course_of_option($optionid));
         }
-        $userid = (int)$DB->get_field('local_entities', 'userid', ['id' => (int)$row->entityid]);
-        $courseid = self::course_of_option((int)$row->optionid);
-        [$plugin, $instance] = self::manual_enrolment($courseid);
-        if ($userid <= 0 || $instance === null) {
-            return;
-        }
-        if (is_enrolled(\context_course::instance($courseid), $userid)) {
-            // Already in the course, maybe by another exam of the extension: keep it as it is.
-            return;
-        }
-        $roles = get_archetype_roles('teacher');
-        $plugin->enrol_user($instance, $userid, $roles ? (int)reset($roles)->id : null);
-        $DB->set_field(occupations::TABLE, 'enrolled', 1, ['id' => $staffid]);
     }
 
     /**
-     * After a cancellation: unenrols the clerks whom the extension enrolled for the cancelled exams of the participant,
-     * unless another booked exam in the same course needs them; then that exam keeps the mark.
+     * After a cancellation: brings the course of the option up to date.
      *
      * @param int $optionid
      * @param int $participantid
      * @return void
      */
     public static function release(int $optionid, int $participantid): void {
+        self::sync_course(self::course_of_option($optionid));
+    }
+
+    /**
+     * Brings the courses of several options up to date, each course once.
+     *
+     * @param int[] $optionids
+     * @return void
+     */
+    public static function sync_options(array $optionids): void {
+        $courseids = [];
+        foreach (array_unique(array_map('intval', $optionids)) as $optionid) {
+            $courseids[self::course_of_option($optionid)] = true;
+        }
+        foreach (array_keys($courseids) as $courseid) {
+            self::sync_course((int)$courseid);
+        }
+    }
+
+    /**
+     * Enrols the clerks a course needs and unenrols those the extension enrolled and the course no longer needs.
+     *
+     * @param int $courseid
+     * @return void
+     */
+    public static function sync_course(int $courseid): void {
         global $DB;
+        if ($courseid <= 0) {
+            return;
+        }
+        [$plugin, $instance] = self::manual_enrolment($courseid);
+        $wanted = array_flip(self::wanted($courseid));
+        $recorded = $DB->get_records_menu(self::TABLE, ['courseid' => $courseid], '', 'userid, id');
 
-        $rows = $DB->get_records_select(
-            occupations::TABLE,
-            "optionid = :optionid AND userid = :userid AND role = 'clerk' AND enrolled = 1 AND timecancelled IS NOT NULL",
-            ['optionid' => $optionid, 'userid' => $participantid]
-        );
-        foreach ($rows as $row) {
-            $DB->set_field(occupations::TABLE, 'enrolled', 0, ['id' => $row->id]);
-            $courseid = self::course_of_option($optionid);
-
-            // Another booked exam of the same clerk in the same course keeps the access and takes over the mark.
-            $others = $DB->get_records_select(
-                occupations::TABLE,
-                "entityid = :entityid AND role = 'clerk' AND timecancelled IS NULL",
-                ['entityid' => (int)$row->entityid]
-            );
-            foreach ($others as $other) {
-                if (self::course_of_option((int)$other->optionid) === $courseid) {
-                    $DB->set_field(occupations::TABLE, 'enrolled', 1, ['id' => $other->id]);
-                    continue 2;
+        if ($instance !== null) {
+            $context = \context_course::instance($courseid);
+            $roles = get_archetype_roles('teacher');
+            $roleid = $roles ? (int)reset($roles)->id : null;
+            foreach (array_keys($wanted) as $userid) {
+                if (isset($recorded[$userid]) || is_enrolled($context, $userid)) {
+                    // Enrolled by us before, or in the course anyway: keep it as it is.
+                    continue;
                 }
-            }
-
-            [$plugin, $instance] = self::manual_enrolment($courseid);
-            $userid = (int)$DB->get_field('local_entities', 'userid', ['id' => (int)$row->entityid]);
-            if ($instance !== null && $userid > 0) {
-                $plugin->unenrol_user($instance, $userid);
+                $plugin->enrol_user($instance, $userid, $roleid);
+                $DB->insert_record(self::TABLE, (object)['courseid' => $courseid, 'userid' => $userid, 'timecreated' => time()]);
             }
         }
+        foreach ($recorded as $userid => $id) {
+            if (isset($wanted[(int)$userid])) {
+                continue;
+            }
+            if ($instance !== null) {
+                $plugin->unenrol_user($instance, (int)$userid);
+            }
+            $DB->delete_records(self::TABLE, ['id' => $id]);
+        }
+    }
+
+    /**
+     * The users who should be in the course as clerks: of the booked exams, and of the current distribution if it
+     * enrols the clerks.
+     *
+     * @param int $courseid
+     * @return int[] user ids
+     */
+    private static function wanted(int $courseid): array {
+        global $DB;
+        $options = "SELECT bo.id
+                      FROM {booking_options} bo
+                      JOIN {booking} b ON b.id = bo.bookingid
+                     WHERE bo.courseid = :course1 OR ((bo.courseid IS NULL OR bo.courseid = 0) AND b.course = :course2)";
+        $params = ['course1' => $courseid, 'course2' => $courseid];
+
+        $booked = $DB->get_fieldset_sql(
+            "SELECT DISTINCT e.userid
+               FROM {" . occupations::TABLE . "} s
+               JOIN {local_entities} e ON e.id = s.entityid
+              WHERE s.role = 'clerk' AND s.timecancelled IS NULL AND e.userid > 0 AND s.optionid IN ($options)",
+            $params
+        );
+
+        $drafts = [];
+        $distribution = batch_workflow::current_distribution();
+        if ($distribution !== null && !empty($distribution->enrolclerks)) {
+            $drafts = $DB->get_fieldset_sql(
+                "SELECT DISTINCT e.userid
+                   FROM {" . plan_store::TABLE_ITEM . "} i
+                   JOIN {" . plan_store::TABLE_PLAN . "} p ON p.id = i.planid
+                   JOIN {local_entities} e ON e.id = i.clerkentityid
+                  WHERE p.batchid = :batchid AND p.status = :ready AND e.userid > 0 AND p.optionid IN ($options)",
+                $params + ['batchid' => (int)$distribution->id, 'ready' => plan_store::READY]
+            );
+        }
+        return array_values(array_unique(array_map('intval', array_merge($booked, $drafts))));
     }
 
     /**

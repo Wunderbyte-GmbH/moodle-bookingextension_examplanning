@@ -17,6 +17,9 @@
 namespace bookingextension_examplanning\output;
 
 use bookingextension_examplanning\local\plan_store;
+use bookingextension_examplanning\local\occupations;
+use bookingextension_examplanning\local\participants;
+use mod_booking\local\slotbooking\slot_answer;
 use local_entities\entities;
 
 /**
@@ -65,17 +68,24 @@ final class plan_section implements \renderable, \templatable {
             'hasplan' => in_array($status, [plan_store::READY, plan_store::BOOKED], true),
             'editable' => $status === plan_store::READY,
             'booked' => $status === plan_store::BOOKED,
+            // A draft plan of the distribution of the admin page is only changed here; it is booked on the admin page.
+            'inbatch' => $status === plan_store::READY && !empty($plan->batchid),
+            'batchurl' => (new \moodle_url('/mod/booking/bookingextension/examplanning/batch.php'))->out(false),
+
             'planid' => (int)($plan->id ?? 0),
             'computed' => in_array($status, [plan_store::READY, plan_store::BOOKED], true)
                 ? userdate((int)$plan->timemodified) : '',
             'planned' => [],
             'unplanned' => [],
+            'hasitems' => true,
+            'alreadybooked' => $status === plan_store::BOOKED ? [] : $this->already_booked(),
         ];
         if (!$data['hasplan']) {
             return $data;
         }
 
         $items = plan_store::items((int)$plan->id);
+        $data['hasitems'] = !empty($items);
         $namefields = \core_user\fields::for_name()->get_sql('', false, '', '', false)->selects;
         $users = $items ? $DB->get_records_list('user', 'id', array_keys($items), '', 'id, ' . $namefields) : [];
         $timeformat = get_string('strftimedatetimeshort', 'langconfig');
@@ -104,6 +114,54 @@ final class plan_section implements \renderable, \templatable {
         return $data;
     }
 
+
+    /**
+     * The participants who have a booked exam in the option, with time and clerk, ordered by time.
+     *
+     * The time comes from the booking itself, so also an exam the participant booked alone shows.
+     *
+     * @return array[] time, participant, clerk
+     */
+    private function already_booked(): array {
+        global $DB;
+
+        $participants = participants::for_option($this->optionid);
+        if (!$participants) {
+            return [];
+        }
+        [$insql, $params] = $DB->get_in_or_equal(array_keys($participants), SQL_PARAMS_NAMED);
+        $answers = $DB->get_records_select(
+            'booking_answers',
+            "optionid = :optionid AND waitinglist = :booked AND userid $insql",
+            $params + ['optionid' => $this->optionid, 'booked' => MOD_BOOKING_STATUSPARAM_BOOKED]
+        );
+        $clerks = $DB->get_records_select_menu(
+            occupations::TABLE,
+            "optionid = :optionid AND role = 'clerk' AND timecancelled IS NULL",
+            ['optionid' => $this->optionid],
+            '',
+            'userid, entityid'
+        );
+
+        $timeformat = get_string('strftimedatetimeshort', 'langconfig');
+        $endformat = get_string('strftimetime', 'langconfig');
+        $rows = [];
+        foreach ($answers as $answer) {
+            $slot = slot_answer::get_slot_data($answer)['slots'][0] ?? [];
+            $start = (int)($slot['start'] ?? $answer->startdate ?? 0);
+            $end = (int)($slot['end'] ?? $answer->enddate ?? 0);
+            $rows[] = [
+                'sort' => $start,
+                'time' => $start ? userdate($start, $timeformat) . '–' . userdate($end, $endformat) : '',
+                'participant' => fullname($participants[(int)$answer->userid]),
+                'clerk' => $this->entity_name((int)($clerks[$answer->userid] ?? 0)),
+            ];
+        }
+        usort($rows, static fn(array $a, array $b): int => $a['sort'] <=> $b['sort']);
+        return array_map(static fn(array $row): array => array_diff_key($row, ['sort' => 0]), $rows);
+    }
+
+
     /**
      * The sentence of a reason, e.g. "Clerk Billy Teachy is absent in 8 slots."
      *
@@ -111,7 +169,7 @@ final class plan_section implements \renderable, \templatable {
      * @param array $names role => name of the person
      * @return string
      */
-    private static function reason_text(array $reason, array $names): string {
+    public static function reason_text(array $reason, array $names): string {
         $role = (string)($reason['role'] ?? '');
         return get_string('reason_' . $reason['reason'], 'bookingextension_examplanning', (object)[
             'role' => $role !== '' ? get_string('role_' . $role, 'bookingextension_examplanning') : '',

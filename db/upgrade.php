@@ -159,5 +159,87 @@ function xmldb_bookingextension_examplanning_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026110400, 'bookingextension', 'examplanning');
     }
 
+    if ($oldversion < 2026111101) {
+        // The runs of the admin page over all planned options, with their report.
+        $table = new xmldb_table('bookingextension_examplanning_batch');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('mode', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('status', XMLDB_TYPE_CHAR, '20', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('complete', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('report', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('error', XMLDB_TYPE_TEXT, null, null, null, null, null);
+        $table->add_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('usermodified_fk', XMLDB_KEY_FOREIGN, ['usermodified'], 'user', ['id']);
+        $table->add_index('mode_status_ix', XMLDB_INDEX_NOTUNIQUE, ['mode', 'status']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // A draft plan made by such a run knows its run, so booking takes exactly the plans of the last distribution.
+        $table = new xmldb_table('bookingextension_examplanning_plan');
+        $field = new xmldb_field('batchid', XMLDB_TYPE_INTEGER, '10', null, null, null, null, 'optionid');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $key = new xmldb_key('batchid_fk', XMLDB_KEY_FOREIGN, ['batchid'], 'bookingextension_examplanning_batch', ['id']);
+        $dbman->add_key($table, $key);
+
+        upgrade_plugin_savepoint(true, 2026111101, 'bookingextension', 'examplanning');
+    }
+
+    if ($oldversion < 2026111102) {
+        // Whether a distribution of the admin page enrols the clerks of its draft plans.
+        $table = new xmldb_table('bookingextension_examplanning_batch');
+        $field = new xmldb_field('enrolclerks', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0', 'complete');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        // The clerks the extension enrolled in a course, so only they are unenrolled again.
+        $table = new xmldb_table('bookingextension_examplanning_enrol');
+        $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+        $table->add_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('userid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, null);
+        $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+        $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+        $table->add_key('courseid_fk', XMLDB_KEY_FOREIGN, ['courseid'], 'course', ['id']);
+        $table->add_key('userid_fk', XMLDB_KEY_FOREIGN, ['userid'], 'user', ['id']);
+        $table->add_index('course_user_ix', XMLDB_INDEX_UNIQUE, ['courseid', 'userid']);
+        if (!$dbman->table_exists($table)) {
+            $dbman->create_table($table);
+        }
+
+        // Who was enrolled for a booked exam so far is taken over: the course of the option, else of the booking.
+        $sql = "SELECT DISTINCT CASE WHEN bo.courseid > 0 THEN bo.courseid ELSE b.course END AS courseid, e.userid
+                  FROM {bookingextension_examplanning_staff} s
+                  JOIN {booking_options} bo ON bo.id = s.optionid
+                  JOIN {booking} b ON b.id = bo.bookingid
+                  JOIN {local_entities} e ON e.id = s.entityid
+                 WHERE s.role = 'clerk' AND s.enrolled = 1 AND s.timecancelled IS NULL AND e.userid > 0";
+        $now = time();
+        foreach ($DB->get_recordset_sql($sql) as $row) {
+            $conditions = ['courseid' => (int)$row->courseid, 'userid' => (int)$row->userid];
+            if (!$DB->record_exists('bookingextension_examplanning_enrol', $conditions)) {
+                $DB->insert_record('bookingextension_examplanning_enrol', (object)($conditions + ['timecreated' => $now]));
+            }
+        }
+
+        // Who changed an entry of a draft plan by hand after the distribution, and when.
+        $table = new xmldb_table('bookingextension_examplanning_plan_item');
+        $field = new xmldb_field('usermodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'reasons');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        $field = new xmldb_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'usermodified');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+
+        upgrade_plugin_savepoint(true, 2026111102, 'bookingextension', 'examplanning');
+    }
+
     return true;
 }

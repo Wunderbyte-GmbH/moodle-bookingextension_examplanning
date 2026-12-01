@@ -65,33 +65,7 @@ final class plan_confirmer {
      */
     private static function confirm_locked(int $planid, int $usermodified): int {
         global $DB;
-
-        $plan = plan_editor::ready_plan($planid);
-        $items = plan_store::items($planid);
-        if (!$items) {
-            throw new \moodle_exception('confirm_empty', 'bookingextension_examplanning');
-        }
-        $users = $DB->get_records_list('user', 'id', array_keys($items));
-
-        // Every participant needs a slot. Otherwise the trainer clarifies it with the clerks first.
-        $unplanned = array_filter($items, static fn($item) => $item->slotstart === null);
-        if ($unplanned) {
-            $names = array_map(static fn($item) => fullname($users[$item->userid]), $unplanned);
-            throw new \moodle_exception('confirm_unplanned', 'bookingextension_examplanning', '', implode(', ', $names));
-        }
-
-        // Every exam must still work with the data of now.
-        $validator = plan_editor::validator($plan);
-        $problems = [];
-        foreach ($items as $userid => $item) {
-            $problem = $validator->check_move((int)$userid, (int)$item->slotstart, (int)$item->slotend);
-            if ($problem !== null) {
-                $problems[] = fullname($users[$userid]) . ': ' . problem_text::describe($problem);
-            }
-        }
-        if ($problems) {
-            throw new \moodle_exception('confirm_problems', 'bookingextension_examplanning', '', implode(' ', $problems));
-        }
+        [$plan, $items, $users] = self::check($planid);
 
         $optionid = (int)$plan->optionid;
         $settings = singleton_service::get_instance_of_booking_option_settings($optionid);
@@ -116,6 +90,53 @@ final class plan_confirmer {
             throw $e;
         }
         return count($items);
+    }
+
+    /**
+     * Checks that a run can be booked now: it is ready, every participant has a slot and every exam still works with
+     * the data of now. Nothing is changed.
+     *
+     * @param int $planid
+     * @return array [plan, items keyed by user id, users keyed by id]
+     * @throws \moodle_exception with the reasons, when it can not be booked
+     */
+    public static function check(int $planid): array {
+        global $DB;
+
+        $plan = plan_editor::ready_plan($planid);
+        $items = plan_store::items($planid);
+        if (!$items) {
+            throw new \moodle_exception('confirm_empty', 'bookingextension_examplanning');
+        }
+        $users = $DB->get_records_list('user', 'id', array_keys($items));
+
+        // Every participant needs a slot. Otherwise the trainer clarifies it with the clerks first.
+        $unplanned = array_filter($items, static fn($item) => $item->slotstart === null);
+        if ($unplanned) {
+            $names = array_map(static fn($item) => fullname($users[$item->userid]), $unplanned);
+            throw new \moodle_exception('confirm_unplanned', 'bookingextension_examplanning', '', implode(', ', $names));
+        }
+
+        // Every exam must still work with the data of now.
+        $validator = plan_editor::validator($plan);
+        $slots = array_map(static fn(array $slot): string => $slot[0] . ':' . $slot[1], option_slots::slots((int)$plan->optionid));
+        $slots = array_flip($slots);
+        $problems = [];
+        foreach ($items as $userid => $item) {
+            // The slot must still exist: the slots of the option may have changed since the distribution.
+            if (!isset($slots[$item->slotstart . ':' . $item->slotend])) {
+                $problems[] = fullname($users[$userid]) . ': ' . get_string('change_noslot', 'bookingextension_examplanning');
+                continue;
+            }
+            $problem = $validator->check_move((int)$userid, (int)$item->slotstart, (int)$item->slotend);
+            if ($problem !== null) {
+                $problems[] = fullname($users[$userid]) . ': ' . problem_text::describe($problem);
+            }
+        }
+        if ($problems) {
+            throw new \moodle_exception('confirm_problems', 'bookingextension_examplanning', '', implode(' ', $problems));
+        }
+        return [$plan, $items, $users];
     }
 
     /**

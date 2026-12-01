@@ -1,0 +1,65 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template bookingextension_examplanning/my_protocols
+
+    The read only view of a clerk: the own exams of the option, booked or still a draft.
+
+    Context variables required for this template:
+    * hasexams
+    * exams - [{time, participant, examiner, booked}]
+
+    Example context (json):
+    {
+        "hasexams": true,
+        "exams": [
+            {"time": "10/01/50, 09:00–10:00", "participant": "Anna Demo", "examiner": "Billy Teachy", "booked": true},
+            {"time": "10/01/50, 10:00–11:00", "participant": "Ben Demo", "examiner": "Billy Teachy", "booked": false}
+        ]
+    }
+}}
+<div class="bookingextension-examplanning-myprotocols" data-region="my-protocols">
+    <p class="text-muted">{{#str}} myprotocols_intro, bookingextension_examplanning {{/str}}</p>
+    {{#hasexams}}
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} plan_time, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} plan_participant, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} role_examiner, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} batch_state, bookingextension_examplanning {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#exams}}
+            <tr>
+                <td>{{time}}</td>
+                <td>{{participant}}</td>
+                <td>{{examiner}}</td>
+                <td>
+                    {{#booked}}<span class="badge bg-success text-white">{{#str}} myprotocols_booked, bookingextension_examplanning {{/str}}</span>{{/booked}}
+                    {{^booked}}<span class="badge bg-secondary text-white">{{#str}} myprotocols_draft, bookingextension_examplanning {{/str}}</span>{{/booked}}
+                </td>
+            </tr>
+            {{/exams}}
+        </tbody>
+    </table>
+    {{/hasexams}}
+    {{^hasexams}}
+    <p>{{#str}} myprotocols_none, bookingextension_examplanning {{/str}}</p>
+    {{/hasexams}}
+</div>

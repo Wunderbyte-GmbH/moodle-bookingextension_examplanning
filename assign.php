@@ -16,6 +16,7 @@
 
 /**
  * The trainer assigns a clerk to every participant of a planned option. No dates are booked here.
+ * A clerk who may not plan sees the own exams of the option here, read only.
  *
  * @package     bookingextension_examplanning
  * @copyright   2026 Wunderbyte GmbH <info@wunderbyte.at>
@@ -28,13 +29,16 @@ use bookingextension_examplanning\form\assign_form;
 use bookingextension_examplanning\local\assignments;
 use bookingextension_examplanning\local\clerk_candidates;
 use bookingextension_examplanning\local\examiner;
+use bookingextension_examplanning\local\my_protocols;
 use bookingextension_examplanning\local\participants;
 use bookingextension_examplanning\local\planned_options;
 use bookingextension_examplanning\local\planning_access;
 use bookingextension_examplanning\local\plan_store;
+use bookingextension_examplanning\output\my_protocols_page;
 use bookingextension_examplanning\output\plan_section;
 use bookingextension_examplanning\task\compute_plan;
 use bookingextension_examplanning\local\plan_confirmer;
+use bookingextension_examplanning\local\plan_editor;
 use bookingextension_examplanning\local\plan_rollback;
 use local_entities\entities;
 
@@ -48,7 +52,11 @@ $settings = \mod_booking\singleton_service::get_instance_of_booking_option_setti
 if ((int)$settings->cmid !== (int)$cm->id || !planned_options::is_planned($optionid)) {
     throw new moodle_exception('notplanned', 'bookingextension_examplanning');
 }
-planning_access::require_plan($optionid);
+// Who may not plan, but is the clerk of exams of the option, only sees them, read only.
+$canplan = planning_access::can_plan($optionid);
+if (!$canplan && !my_protocols::for_user($optionid, (int)$USER->id)) {
+    planning_access::require_plan($optionid);
+}
 
 $url = new moodle_url('/mod/booking/bookingextension/examplanning/assign.php', ['id' => $cmid, 'optionid' => $optionid]);
 $PAGE->set_url($url);
@@ -56,6 +64,26 @@ $PAGE->set_context($context);
 $PAGE->set_title(get_string('assign_title', 'bookingextension_examplanning'));
 $PAGE->set_heading(format_string($course->fullname));
 $optionurl = new moodle_url('/mod/booking/optionview.php', ['cmid' => $cmid, 'optionid' => $optionid]);
+
+// While the exam planning is switched off, the page only says so: nothing is assigned, distributed or booked.
+if (!\bookingextension_examplanning\examplanning::is_globally_enabled()) {
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('assign_title', 'bookingextension_examplanning'));
+    echo $OUTPUT->notification(get_string('planning_disabled', 'bookingextension_examplanning'), 'info');
+    echo html_writer::tag('p', html_writer::link($optionurl, format_string($settings->get_title_with_prefix())));
+    echo $OUTPUT->footer();
+    exit;
+}
+
+if (!$canplan) {
+    $PAGE->set_title(get_string('myprotocols', 'bookingextension_examplanning'));
+    echo $OUTPUT->header();
+    echo $OUTPUT->heading(get_string('myprotocols', 'bookingextension_examplanning'));
+    echo html_writer::tag('p', html_writer::link($optionurl, format_string($settings->get_title_with_prefix())));
+    echo $OUTPUT->render(new my_protocols_page($optionid, (int)$USER->id));
+    echo $OUTPUT->footer();
+    exit;
+}
 
 // The trainer is the examiner. Trainers added before the planning was switched on get their person now.
 examiner::ensure_persons($optionid);
@@ -76,6 +104,22 @@ core_collator::asort($candidatenames);
 // The buttons Distribute and Shuffle start a run in the background, unless one is already waiting or being computed.
 // Shuffle gets a random seed, which mixes the order of the participants at a tie.
 $action = optional_param('action', '', PARAM_ALPHA);
+
+// A draft plan of the distribution of all exams is only changed here: distributing again and booking happen on the
+// admin page, so that the distribution stays one whole.
+if (in_array($action, ['distribute', 'shuffle', 'confirm'], true)) {
+    $latest = plan_store::latest($optionid);
+    if ($latest !== null && $latest->status === plan_store::READY && !empty($latest->batchid)) {
+        $batchurl = (new moodle_url('/mod/booking/bookingextension/examplanning/batch.php'))->out(false);
+        redirect(
+            $url,
+            get_string('plan_inbatch', 'bookingextension_examplanning', $batchurl),
+            null,
+            \core\output\notification::NOTIFY_ERROR
+        );
+    }
+}
+
 if (in_array($action, ['distribute', 'shuffle'], true) && confirm_sesskey()) {
     $latest = plan_store::latest($optionid);
     if ($latest === null || !in_array($latest->status, [plan_store::QUEUED, plan_store::RUNNING], true)) {
@@ -122,7 +166,11 @@ if ($form->is_cancelled()) {
 }
 $clerks = $form->get_clerks();
 if ($clerks !== null) {
-    assignments::save($optionid, $clerks, (int)$USER->id);
+    try {
+        plan_editor::save_assignments($optionid, $clerks, (int)$USER->id);
+    } catch (moodle_exception $e) {
+        redirect($url, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
+    }
     redirect($url, get_string('assign_saved', 'bookingextension_examplanning'), null, \core\output\notification::NOTIFY_SUCCESS);
 }
 

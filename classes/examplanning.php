@@ -21,6 +21,7 @@ use admin_setting_heading;
 use admin_settingpage;
 use mod_booking\plugininfo\bookingextension;
 use mod_booking\plugininfo\bookingextension_interface;
+use bookingextension_examplanning\local\my_protocols;
 use bookingextension_examplanning\local\planned_options;
 use bookingextension_examplanning\local\planning_access;
 use bookingextension_examplanning\local\occupations;
@@ -113,6 +114,14 @@ class examplanning extends bookingextension implements bookingextension_interfac
         }
 
         $adminroot->add('modbookingfolder', $page);
+
+        // The page that distributes and books the exams of all planned options at once.
+        $adminroot->add('modbookingfolder', new \admin_externalpage(
+            'bookingextension_examplanning_batch',
+            get_string('batch_title', 'bookingextension_examplanning'),
+            new \moodle_url('/mod/booking/bookingextension/examplanning/batch.php'),
+            'bookingextension/examplanning:planall'
+        ));
     }
 
     /**
@@ -170,17 +179,25 @@ class examplanning extends bookingextension implements bookingextension_interfac
     }
 
     /**
-     * Link to the assignment page in the menu of a planned option, for whoever may plan its exams.
+     * Link to the assignment page in the menu of a planned option: for whoever may plan its exams, and as "My protocols"
+     * for a clerk of its exams.
      *
      * @param object $settings
      * @param mixed $context
      * @return string
      */
     public static function add_options_to_col_actions(object $settings, mixed $context): string {
-        global $OUTPUT;
+        global $OUTPUT, $USER;
 
         $optionid = (int)($settings->id ?? 0);
-        if (!self::is_globally_enabled() || !planned_options::is_planned($optionid) || !planning_access::can_plan($optionid)) {
+        if (!self::is_globally_enabled() || !planned_options::is_planned($optionid)) {
+            return '';
+        }
+        if (planning_access::can_plan($optionid)) {
+            [$icon, $label] = ['i/users', 'assign_link'];
+        } else if (isloggedin() && !isguestuser() && my_protocols::for_user($optionid, (int)$USER->id)) {
+            [$icon, $label] = ['i/calendar', 'myprotocols'];
+        } else {
             return '';
         }
         $url = new \moodle_url('/mod/booking/bookingextension/examplanning/assign.php', [
@@ -189,7 +206,7 @@ class examplanning extends bookingextension implements bookingextension_interfac
         ]);
         return '<div class="dropdown-item">' . \html_writer::link(
             $url,
-            $OUTPUT->pix_icon('i/users', '') . get_string('assign_link', 'bookingextension_examplanning')
+            $OUTPUT->pix_icon($icon, '') . get_string($label, 'bookingextension_examplanning')
         ) . '</div>';
     }
 }

@@ -1,0 +1,261 @@
+{{!
+    This file is part of Moodle - http://moodle.org/
+
+    Moodle is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Moodle is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
+}}
+{{!
+    @template bookingextension_examplanning/batch_page
+
+    The admin page that distributes and books all planned exams: one row per step with its explanation,
+    and the report of the newest run.
+
+    Context variables required for this template:
+    * actionurl - where the buttons send to
+    * sesskey
+    * busy - a run is waiting or working
+    * hasdistribution, distributiontime - the current distribution, which Book books
+    * enrolclerks - the current distribution enrols the clerks in the courses
+    * current - [{name, url, participants, changed, ok, problem}] the current distribution as it is now
+    * changedcount - entries changed by hand, which a new distribution would overwrite
+    * clerkswithoutcalendar - [{name, calendarurl, options: [{name, url}]}] clerks without absence and confirmation
+    * hasrun - there is a run
+    * run - mode, time, by, queued, running, failed, error, done, complete, incomplete, isbook, isrecheck, nodistribution,
+      hasoptions, options: [{name, url, planned, booked, unplannedcount, unplanned: [{participant, reasons}], ok, problem}]
+
+    Example context (json):
+    {
+        "actionurl": "https://example.com/batch.php",
+        "sesskey": "abc",
+        "busy": false,
+        "hasdistribution": true,
+        "distributiontime": "Wednesday, 11 November 2026, 10:15",
+        "enrolclerks": true,
+        "current": [{"name": "IQSH exam", "url": "https://example.com/assign.php", "participants": 4, "changed": 1,
+            "ok": true, "problem": ""}],
+        "changedcount": 1,
+        "clerkswithoutcalendar": [{"name": "Billy Teachy", "calendarurl": "https://example.com/unavailability.php",
+            "options": [{"name": "IQSH exam", "url": "https://example.com/assign.php"}]}],
+        "hasrun": true,
+        "run": {
+            "mode": "Try", "time": "Wednesday, 11 November 2026, 10:20", "by": "Admin User",
+            "done": true, "complete": false, "incomplete": true, "isbook": false, "hasoptions": true,
+            "options": [
+                {"name": "IQSH exam", "url": "https://example.com/assign.php", "planned": 3, "booked": 1,
+                 "unplannedcount": 1, "ok": false, "problem": "",
+                 "unplanned": [{"participant": "Ben Demo", "reasons": ["No clerk is assigned."]}]}
+            ]
+        }
+    }
+}}
+<div class="bookingextension-examplanning-batch" data-region="batch-page" {{#busy}}data-busy="1"{{/busy}}>
+    <p class="text-muted">{{#str}} batch_intro, bookingextension_examplanning {{/str}}</p>
+
+    <div class="list-group mb-3">
+        <form method="post" action="{{actionurl}}" class="list-group-item">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <div class="row align-items-start">
+                <div class="col-md-3 mb-2 mb-md-0">
+                    <button type="submit" name="action" value="try" class="btn btn-secondary w-100" {{#busy}}disabled{{/busy}}>
+                        {{#str}} batch_try, bookingextension_examplanning {{/str}}
+                    </button>
+                </div>
+                <div class="col-md-9 text-muted small">{{#str}} batch_try_help, bookingextension_examplanning {{/str}}</div>
+            </div>
+        </form>
+        {{^hasdistribution}}
+        <form method="post" action="{{actionurl}}" class="list-group-item">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <div class="row align-items-start">
+                <div class="col-md-3 mb-2 mb-md-0">
+                    <button type="submit" name="action" value="distribute" class="btn btn-primary w-100" {{#busy}}disabled{{/busy}}>
+                        {{#str}} batch_distribute, bookingextension_examplanning {{/str}}
+                    </button>
+                </div>
+                <div class="col-md-9">
+                    <div class="text-muted small">{{#str}} batch_distribute_help, bookingextension_examplanning {{/str}}</div>
+                    {{> bookingextension_examplanning/batch_enrolclerks }}
+                </div>
+            </div>
+        </form>
+        {{/hasdistribution}}
+        {{#hasdistribution}}
+        <form method="post" action="{{actionurl}}" class="list-group-item">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <div class="row align-items-start mb-2">
+                <div class="col-md-3 mb-2 mb-md-0">
+                    <button type="submit" name="action" value="recheck" class="btn btn-primary w-100" {{#busy}}disabled{{/busy}}>
+                        {{#str}} batch_recheck, bookingextension_examplanning {{/str}}
+                    </button>
+                </div>
+                <div class="col-md-9 text-muted small">{{#str}} batch_recheck_help, bookingextension_examplanning {{/str}}</div>
+            </div>
+            <div class="row align-items-start">
+                <div class="col-md-3 mb-2 mb-md-0">
+                    <button type="submit" name="action" value="distribute" class="btn btn-outline-primary w-100"
+                        {{#changedcount}}data-question="{{#str}} batch_redistributeq, bookingextension_examplanning, {{changedcount}} {{/str}}"{{/changedcount}} {{#busy}}disabled{{/busy}}>
+                        {{#str}} batch_redistribute, bookingextension_examplanning {{/str}}
+                    </button>
+                </div>
+                <div class="col-md-9">
+                    <div class="text-muted small">{{#str}} batch_redistribute_help, bookingextension_examplanning {{/str}}</div>
+                    {{> bookingextension_examplanning/batch_enrolclerks }}
+                </div>
+            </div>
+        </form>
+        {{/hasdistribution}}
+        <form method="post" action="{{actionurl}}" class="list-group-item"
+            data-question="{{#str}} batch_bookq, bookingextension_examplanning {{/str}}">
+            <input type="hidden" name="sesskey" value="{{sesskey}}">
+            <div class="row align-items-start">
+                <div class="col-md-3 mb-2 mb-md-0">
+                    <button type="submit" name="action" value="book" class="btn btn-success w-100"
+                        {{#busy}}disabled{{/busy}} {{^hasdistribution}}disabled{{/hasdistribution}}>
+                        {{#str}} batch_book, bookingextension_examplanning {{/str}}
+                    </button>
+                </div>
+                <div class="col-md-9 text-muted small">{{#str}} batch_book_help, bookingextension_examplanning {{/str}}</div>
+            </div>
+        </form>
+    </div>
+    {{#hasdistribution}}
+    <p>{{#str}} batch_distribution, bookingextension_examplanning, {{distributiontime}} {{/str}}</p>
+    <h4 class="mt-3">{{#str}} batch_current, bookingextension_examplanning {{/str}}</h4>
+    <table class="table table-sm" data-region="batch-current">
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} batch_option, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} batch_participants, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} batch_changed, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} batch_state, bookingextension_examplanning {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#current}}
+            <tr>
+                <td>{{#url}}<a href="{{url}}">{{name}}</a>{{/url}}{{^url}}{{name}}{{/url}}</td>
+                <td class="text-right text-end">{{participants}}</td>
+                <td class="text-right text-end">{{changed}}</td>
+                <td>
+                    {{#ok}}<span class="badge bg-success badge-success">{{#str}} batch_bookable, bookingextension_examplanning {{/str}}</span>{{/ok}}
+                    {{^ok}}<span class="badge bg-danger badge-danger">{{#str}} batch_problem, bookingextension_examplanning {{/str}}</span>
+                    <div class="small mt-1">{{problem}}</div>{{/ok}}
+                </td>
+            </tr>
+            {{/current}}
+        </tbody>
+    </table>
+    {{/hasdistribution}}
+    {{^hasdistribution}}
+    <p class="text-muted">{{#str}} batch_nodistribution, bookingextension_examplanning {{/str}}</p>
+    {{/hasdistribution}}
+
+    {{#clerkswithoutcalendar.0}}
+    <div class="alert alert-warning mt-4" data-region="batch-clerkswithoutcalendar">
+        <h4 class="alert-heading h5">{{#str}} batch_nocalendar, bookingextension_examplanning {{/str}}</h4>
+        <p class="small">{{#str}} batch_nocalendar_help, bookingextension_examplanning {{/str}}</p>
+        <ul class="mb-0">
+            {{#clerkswithoutcalendar}}
+            <li>
+                <a href="{{calendarurl}}">{{name}}</a>:
+                {{#options}}{{#url}}<a href="{{url}}">{{name}}</a>{{/url}}{{^url}}{{name}}{{/url}} {{/options}}
+            </li>
+            {{/clerkswithoutcalendar}}
+        </ul>
+    </div>
+    {{/clerkswithoutcalendar.0}}
+
+    {{#hasrun}}
+    {{#run}}
+    <h4 class="mt-4">{{#str}} batch_lastrun, bookingextension_examplanning, { "mode": {{#quote}}{{mode}}{{/quote}}, "time": {{#quote}}{{time}}{{/quote}}, "by": {{#quote}}{{by}}{{/quote}} } {{/str}}</h4>
+    {{#queued}}<div class="alert alert-info">{{#str}} batch_queued, bookingextension_examplanning {{/str}}</div>{{/queued}}
+    {{#running}}<div class="alert alert-info">{{#str}} batch_running, bookingextension_examplanning {{/str}}</div>{{/running}}
+    {{#failed}}<div class="alert alert-danger">{{#str}} batch_failed, bookingextension_examplanning, {{error}} {{/str}}</div>{{/failed}}
+
+    {{#complete}}
+        {{#isbook}}<div class="alert alert-success">{{#str}} batch_complete_book, bookingextension_examplanning {{/str}}</div>{{/isbook}}
+        {{#isrecheck}}<div class="alert alert-success">{{#str}} batch_complete_recheck, bookingextension_examplanning {{/str}}</div>{{/isrecheck}}
+        {{^isrecheck}}{{^isbook}}<div class="alert alert-success">{{#str}} batch_complete_plan, bookingextension_examplanning {{/str}}</div>{{/isbook}}{{/isrecheck}}
+    {{/complete}}
+    {{#incomplete}}
+        {{#nodistribution}}<div class="alert alert-danger">{{#str}} batch_nodistribution, bookingextension_examplanning {{/str}}</div>{{/nodistribution}}
+        {{^nodistribution}}
+        {{#isbook}}<div class="alert alert-danger">{{#str}} batch_incomplete_book, bookingextension_examplanning {{/str}}</div>{{/isbook}}
+        {{#isrecheck}}<div class="alert alert-danger">{{#str}} batch_incomplete_recheck, bookingextension_examplanning {{/str}}</div>{{/isrecheck}}
+        {{^isrecheck}}{{^isbook}}<div class="alert alert-danger">{{#str}} batch_incomplete_plan, bookingextension_examplanning {{/str}}</div>{{/isbook}}{{/isrecheck}}
+        {{/nodistribution}}
+    {{/incomplete}}
+    {{#done}}{{^hasoptions}}{{^nodistribution}}
+        <p class="text-muted">{{#str}} batch_nooptions, bookingextension_examplanning {{/str}}</p>
+    {{/nodistribution}}{{/hasoptions}}{{/done}}
+
+    {{#hasoptions}}
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} batch_option, bookingextension_examplanning {{/str}}</th>
+                {{#isrecheck}}
+                <th scope="col" class="text-right text-end">{{#str}} batch_kept, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} batch_added, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} batch_removed, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} plan_unplanned, bookingextension_examplanning {{/str}}</th>
+                {{/isrecheck}}
+                {{^isrecheck}}{{^isbook}}
+                <th scope="col" class="text-right text-end">{{#str}} batch_planned, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} plan_alreadybooked, bookingextension_examplanning {{/str}}</th>
+                <th scope="col" class="text-right text-end">{{#str}} plan_unplanned, bookingextension_examplanning {{/str}}</th>
+                {{/isbook}}{{/isrecheck}}
+                {{#isbook}}
+                <th scope="col" class="text-right text-end">{{#str}} batch_bookednow, bookingextension_examplanning {{/str}}</th>
+                {{/isbook}}
+                <th scope="col">{{#str}} batch_state, bookingextension_examplanning {{/str}}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#options}}
+            <tr>
+                <td>{{#url}}<a href="{{url}}">{{name}}</a>{{/url}}{{^url}}{{name}}{{/url}}</td>
+                {{#isrecheck}}
+                <td class="text-right text-end">{{kept}}</td>
+                <td class="text-right text-end">{{added}}</td>
+                <td class="text-right text-end">{{removed}}</td>
+                <td class="text-right text-end">{{unplannedcount}}</td>
+                {{/isrecheck}}
+                {{^isrecheck}}{{^isbook}}
+                <td class="text-right text-end">{{planned}}</td>
+                <td class="text-right text-end">{{booked}}</td>
+                <td class="text-right text-end">{{unplannedcount}}</td>
+                {{/isbook}}{{/isrecheck}}
+                {{#isbook}}
+                <td class="text-right text-end">{{booked}}</td>
+                {{/isbook}}
+                <td>
+                    {{#ok}}<span class="badge bg-success badge-success">{{#str}} batch_ok, bookingextension_examplanning {{/str}}</span>{{/ok}}
+                    {{^ok}}<span class="badge bg-danger badge-danger">{{#str}} batch_problem, bookingextension_examplanning {{/str}}</span>{{/ok}}
+                    {{#problem}}<div class="small mt-1">{{problem}}</div>{{/problem}}
+                    {{#unplanned.0}}
+                    <ul class="small mb-0 mt-1 pl-3 ps-3">
+                        {{#unplanned}}
+                        <li><strong>{{participant}}</strong>: {{#reasons}}{{.}} {{/reasons}}</li>
+                        {{/unplanned}}
+                    </ul>
+                    {{/unplanned.0}}
+                </td>
+            </tr>
+            {{/options}}
+        </tbody>
+    </table>
+    {{/hasoptions}}
+    {{/run}}
+    {{/hasrun}}
+</div>

@@ -27,7 +27,8 @@ use core_privacy\local\request\writer;
 /**
  * Privacy of the exam planning: the clerks of the participants, the draft plans and the persons of the booked exams.
  *
- * Every table leads to the booking option and from there to the context of the booking instance.
+ * The tables of the options lead to the booking option and from there to the context of the booking instance. The clerks
+ * the extension enrolled are in the context of their course, the runs of the admin page in the system context.
  *
  * @package     bookingextension_examplanning
  * @copyright   2026 Wunderbyte GmbH <info@wunderbyte.at>
@@ -45,9 +46,15 @@ class provider implements
             ['optionid', 'entityid', 'role', 'slotstart', 'slotend', 'timemodified']],
         'bookingextension_examplanning_plan' => ['t', 't.optionid', ['usermodified'],
             ['optionid', 'status', 'timecreated', 'timemodified']],
-        'bookingextension_examplanning_plan_item' => ['t', 'p.optionid', ['userid'],
+        'bookingextension_examplanning_plan_item' => ['t', 'p.optionid', ['userid', 'usermodified'],
             ['planid', 'clerkentityid', 'slotstart', 'slotend']],
     ];
+
+    /** @var string The clerks the extension enrolled in a course. */
+    private const ENROL = 'bookingextension_examplanning_enrol';
+
+    /** @var string The runs of the admin page. */
+    private const BATCH = 'bookingextension_examplanning_batch';
 
     /**
      * The personal data the plugin stores.
@@ -80,7 +87,18 @@ class provider implements
             'userid' => 'privacy:metadata:planitem:userid',
             'clerkentityid' => 'privacy:metadata:planitem:clerkentityid',
             'slotstart' => 'privacy:metadata:planitem:slotstart',
+            'usermodified' => 'privacy:metadata:planitem:usermodified',
         ], 'privacy:metadata:planitem');
+        $collection->add_database_table(self::ENROL, [
+            'courseid' => 'privacy:metadata:enrol:courseid',
+            'userid' => 'privacy:metadata:enrol:userid',
+            'timecreated' => 'privacy:metadata:enrol:timecreated',
+        ], 'privacy:metadata:enrol');
+        $collection->add_database_table(self::BATCH, [
+            'usermodified' => 'privacy:metadata:batch:usermodified',
+            'report' => 'privacy:metadata:batch:report',
+            'timecreated' => 'privacy:metadata:batch:timecreated',
+        ], 'privacy:metadata:batch');
         return $collection;
     }
 
@@ -119,6 +137,18 @@ class provider implements
             }
             $contextlist->add_from_sql('SELECT ctx.id ' . self::from($table) . " WHERE $where", $params);
         }
+        $contextlist->add_from_sql(
+            "SELECT ctx.id FROM {" . self::ENROL . "} e
+               JOIN {context} ctx ON ctx.instanceid = e.courseid AND ctx.contextlevel = :contextlevel
+              WHERE e.userid = :userid",
+            ['contextlevel' => CONTEXT_COURSE, 'userid' => $userid]
+        );
+        $contextlist->add_from_sql(
+            "SELECT ctx.id FROM {context} ctx
+              WHERE ctx.contextlevel = :contextlevel
+                AND EXISTS (SELECT 1 FROM {" . self::BATCH . "} b WHERE b.usermodified = :userid)",
+            ['contextlevel' => CONTEXT_SYSTEM, 'userid' => $userid]
+        );
         return $contextlist;
     }
 
@@ -130,6 +160,16 @@ class provider implements
      */
     public static function get_users_in_context(userlist $userlist): void {
         $context = $userlist->get_context();
+        if ($context instanceof \context_course) {
+            $userlist->add_from_sql('userid', 'SELECT userid FROM {' . self::ENROL . '} WHERE courseid = :courseid', [
+                'courseid' => $context->instanceid,
+            ]);
+            return;
+        }
+        if ($context instanceof \context_system) {
+            $userlist->add_from_sql('usermodified', 'SELECT usermodified FROM {' . self::BATCH . '}', []);
+            return;
+        }
         if (!$context instanceof \context_module) {
             return;
         }
@@ -153,6 +193,10 @@ class provider implements
 
         $userid = (int)$contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
+            if ($context instanceof \context_course) {
+                self::export_enrolment($context, $userid);
+                continue;
+            }
             if (!$context instanceof \context_module) {
                 continue;
             }
@@ -185,12 +229,38 @@ class provider implements
     }
 
     /**
+     * Exports that the extension enrolled the user in a course as a clerk.
+     *
+     * @param \context_course $context
+     * @param int $userid
+     * @return void
+     */
+    private static function export_enrolment(\context_course $context, int $userid): void {
+        global $DB;
+        $record = $DB->get_record(self::ENROL, ['courseid' => $context->instanceid, 'userid' => $userid]);
+        if ($record) {
+            writer::with_context($context)->export_data(
+                [get_string('pluginname', 'bookingextension_examplanning')],
+                (object)[self::ENROL => (object)['timecreated' => transform::datetime((int)$record->timecreated)]]
+            );
+        }
+    }
+
+    /**
      * Deletes all data in a context.
+     *
+     * The runs of the admin page stay: they are the record of the distribution, the user who started one is noted
+     * like the user who started a plan.
      *
      * @param \context $context
      * @return void
      */
     public static function delete_data_for_all_users_in_context(\context $context): void {
+        global $DB;
+        if ($context instanceof \context_course) {
+            $DB->delete_records(self::ENROL, ['courseid' => $context->instanceid]);
+            return;
+        }
         foreach (array_keys(self::TABLES) as $table) {
             self::delete_where($table, $context, '', []);
         }
@@ -203,8 +273,13 @@ class provider implements
      * @return void
      */
     public static function delete_data_for_user(approved_contextlist $contextlist): void {
+        global $DB;
         $userid = (int)$contextlist->get_user()->id;
         foreach ($contextlist->get_contexts() as $context) {
+            if ($context instanceof \context_course) {
+                $DB->delete_records(self::ENROL, ['courseid' => $context->instanceid, 'userid' => $userid]);
+                continue;
+            }
             foreach (self::TABLES as $table => [$alias, , $usercolumns]) {
                 if (in_array('userid', $usercolumns, true)) {
                     self::delete_where($table, $context, "AND $alias.userid = :userid", ['userid' => $userid]);
@@ -222,6 +297,14 @@ class provider implements
     public static function delete_data_for_users(approved_userlist $userlist): void {
         global $DB;
         if (!$userlist->get_userids()) {
+            return;
+        }
+        $context = $userlist->get_context();
+        if ($context instanceof \context_course) {
+            [$insql, $inparams] = $DB->get_in_or_equal($userlist->get_userids(), SQL_PARAMS_NAMED);
+            $DB->delete_records_select(self::ENROL, "courseid = :courseid AND userid $insql", $inparams + [
+                'courseid' => $context->instanceid,
+            ]);
             return;
         }
         foreach (self::TABLES as $table => [$alias, , $usercolumns]) {

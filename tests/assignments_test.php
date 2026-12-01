@@ -22,7 +22,6 @@ use bookingextension_examplanning\local\participants;
 use bookingextension_examplanning\local\planned_options;
 use bookingextension_examplanning\local\planning_access;
 use local_entities\persons;
-use mod_booking\teachers_handler;
 
 defined('MOODLE_INTERNAL') || die();
 
@@ -167,18 +166,25 @@ final class assignments_test extends \advanced_testcase {
     }
 
     /**
-     * The trainer and who may edit options may plan; a student may not.
+     * Only the capability counts: a teacher and the admin may plan, a non-editing teacher and a student may not.
      *
      * @return void
      */
     public function test_who_may_plan(): void {
-        $trainer = (int)self::getDataGenerator()->create_user()->id;
-        (new teachers_handler($this->optionid))->subscribe_teacher_to_booking_option($trainer, $this->optionid, $this->cmid);
+        global $DB;
+        $teacher = $this->enrol('editingteacher');
+        $nonediting = $this->enrol('teacher');
         $student = $this->enrol('student');
 
-        $this->assertTrue(planning_access::can_plan($this->optionid, $trainer));
+        $this->assertTrue(planning_access::can_plan($this->optionid, $teacher));
         $this->assertTrue(planning_access::can_plan($this->optionid, get_admin()->id));
+        $this->assertFalse(planning_access::can_plan($this->optionid, $nonediting));
         $this->assertFalse(planning_access::can_plan($this->optionid, $student));
+
+        // Without the capability the teacher may not plan.
+        $roleid = (int)$DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability(planning_access::CAPABILITY, CAP_PROHIBIT, $roleid, \context_module::instance($this->cmid), true);
+        $this->assertFalse(planning_access::can_plan($this->optionid, $teacher));
 
         $this->setUser($student);
         $this->expectException(\required_capability_exception::class);

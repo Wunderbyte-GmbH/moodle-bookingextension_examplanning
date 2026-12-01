@@ -17,6 +17,7 @@
 namespace bookingextension_examplanning;
 
 use bookingextension_examplanning\local\assignments;
+use bookingextension_examplanning\local\clerk_enrolment;
 use bookingextension_examplanning\local\clerk_sources;
 use bookingextension_examplanning\local\distribution\distribution_result;
 use bookingextension_examplanning\local\option_slots;
@@ -340,12 +341,17 @@ final class plan_confirmer_test extends \advanced_testcase {
         $userid = (int)$DB->get_field('local_entities', 'userid', ['id' => $this->clerks['a']]);
         $roles = get_user_roles(\context_course::instance($this->courseid), $userid, false);
         $this->assertSame(['teacher'], array_values(array_map(static fn($r) => $r->shortname, $roles)));
-        $this->assertSame(2, $DB->count_records(occupations::TABLE, ['enrolled' => 1]), 'Only the clerks, not the examiner.');
+        $this->assertSame(
+            2,
+            $DB->count_records(clerk_enrolment::TABLE, ['courseid' => $this->courseid]),
+            'Only the clerks, not the examiner.'
+        );
 
         plan_rollback::rollback($this->planid);
 
         $this->assertFalse($this->clerk_in_course('a'));
         $this->assertFalse($this->clerk_in_course('b'));
+        $this->assertSame(0, $DB->count_records(clerk_enrolment::TABLE), 'Nothing is left to unenrol.');
     }
 
     /**

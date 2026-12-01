@@ -59,12 +59,19 @@ final class plan_runner {
      * @return void
      */
     private static function compute(\stdClass $plan, distribution_strategy $strategy): void {
+        [$examinerid, $clerks, $result] = self::distribute((int)$plan->optionid, $strategy, $plan->seed ?? null);
+        plan_store::save_result((int)$plan->id, $examinerid, $clerks, $result);
+    }
+
+    /**
+     * The participants of an option who have no booking yet, with their assigned clerk.
+     *
+     * @param int $optionid
+     * @return array user id => clerk entity id, 0 for none
+     */
+    public static function open_participants(int $optionid): array {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/mod/booking/lib.php');
-
-        $optionid = (int)$plan->optionid;
-
-        $examinerid = examiner::get_problem($optionid) === null ? examiner::get_entityid($optionid) : null;
 
         $assigned = assignments::get($optionid);
         $booked = $DB->get_fieldset_select(
@@ -80,15 +87,44 @@ final class plan_runner {
                 $clerks[$userid] = $assigned[$userid] ?? 0;
             }
         }
+        return $clerks;
+    }
+
+    /**
+     * Distributes the participants of an option who have no booking yet. Nothing is stored.
+     *
+     * @param int $optionid
+     * @param distribution_strategy $strategy
+     * @param int|null $seed
+     * @param int[][] $reserved [entity id, start, end] of exams planned before in the same run, e.g. in other options
+     * @param int[]|null $only only these participants, e.g. those who are new since the distribution; null for all
+     * @return array [examiner entity id or null, user id => clerk entity id (0 for none), distribution_result]
+     */
+    public static function distribute(
+        int $optionid,
+        distribution_strategy $strategy,
+        ?int $seed,
+        array $reserved = [],
+        ?array $only = null
+    ): array {
+        $examinerid = examiner::get_problem($optionid) === null ? examiner::get_entityid($optionid) : null;
+
+        $clerks = self::open_participants($optionid);
+        if ($only !== null) {
+            $clerks = array_intersect_key($clerks, array_flip($only));
+        }
 
         [$from, $until] = option_slots::range();
         $slots = option_slots::slots($optionid);
 
         $entityids = array_filter(array_merge([$examinerid], array_values($clerks)));
         $availability = availability_loader::load($entityids, $from, max($from, $until), $optionid);
+        foreach ($reserved as [$entityid, $start, $end]) {
+            $availability->reserve((int)$entityid, (int)$start, (int)$end);
+        }
 
         $gap = option_slots::gap($optionid);
-        $result = $strategy->distribute($examinerid, $clerks, $slots, $gap, $availability, $plan->seed ?? null);
-        plan_store::save_result((int)$plan->id, $examinerid, $clerks, $result);
+        $result = $strategy->distribute($examinerid, $clerks, $slots, $gap, $availability, $seed);
+        return [$examinerid, $clerks, $result];
     }
 }

@@ -18,7 +18,7 @@ namespace bookingextension_examplanning\local;
 
 /**
  * Changes a draft plan: moves a participant, swaps two, changes a clerk. Every change is checked again before it is
- * stored, whatever the page offered.
+ * stored, whatever the page offered. A change of a clerk brings the enrolments of the clerks in the course up to date.
  *
  * @package     bookingextension_examplanning
  * @copyright   2026 Wunderbyte GmbH <info@wunderbyte.at>
@@ -63,7 +63,36 @@ final class plan_editor {
         [$from, $until] = option_slots::range();
         $optionid = (int)$plan->optionid;
         $availability = availability_loader::load(array_filter($entityids), $from, max($from, $until), $optionid);
+        // The draft plans of the other options of the same distribution count as busy, so no person is planned twice.
+        foreach (self::other_drafts_of_batch($plan) as $item) {
+            $availability->reserve((int)$item->examinerentityid, (int)$item->slotstart, (int)$item->slotend);
+            $availability->reserve((int)$item->clerkentityid, (int)$item->slotstart, (int)$item->slotend);
+        }
         return new plan_validator(new exam_calendar($availability, option_slots::gap($optionid)), $items);
+    }
+
+    /**
+     * The planned exams of the other draft plans of the same distribution of the admin page.
+     *
+     * A plan that is booked already is left out: its exams are in the database and loaded as occupations.
+     *
+     * @param \stdClass $plan
+     * @return \stdClass[] examinerentityid, clerkentityid, slotstart, slotend
+     */
+    private static function other_drafts_of_batch(\stdClass $plan): array {
+        global $DB;
+        if (empty($plan->batchid)) {
+            return [];
+        }
+        $sql = "SELECT i.id, i.examinerentityid, i.clerkentityid, i.slotstart, i.slotend
+                  FROM {" . plan_store::TABLE_ITEM . "} i
+                  JOIN {" . plan_store::TABLE_PLAN . "} p ON p.id = i.planid
+                 WHERE p.batchid = :batchid AND p.id <> :planid AND p.status = :ready AND i.slotstart IS NOT NULL";
+        return $DB->get_records_sql($sql, [
+            'batchid' => (int)$plan->batchid,
+            'planid' => (int)$plan->id,
+            'ready' => plan_store::READY,
+        ]);
     }
 
     /**
@@ -122,15 +151,73 @@ final class plan_editor {
     public static function change_clerk(int $planid, int $userid, int $clerkentityid, int $usermodified): void {
         global $DB;
 
+        $transaction = $DB->start_delegated_transaction();
+        $plan = self::apply_clerk($planid, $userid, $clerkentityid, $usermodified);
+        $transaction->allow_commit();
+        clerk_enrolment::sync_options([(int)$plan->optionid]);
+    }
+
+    /**
+     * Checks and stores another clerk of a participant, without a transaction of its own.
+     *
+     * @param int $planid
+     * @param int $userid
+     * @param int $clerkentityid
+     * @param int $usermodified
+     * @return \stdClass the plan
+     * @throws \moodle_exception with the reason, when the clerk can not take the slot
+     */
+    private static function apply_clerk(int $planid, int $userid, int $clerkentityid, int $usermodified): \stdClass {
         $plan = self::ready_plan($planid);
         if (!in_array($clerkentityid, clerk_candidates::for_option((int)$plan->optionid), true)) {
             throw new \moodle_exception('change_noclerk', 'bookingextension_examplanning');
         }
         self::require_no_problem(self::validator($plan, [$clerkentityid])->check_clerk($userid, $clerkentityid));
-        $transaction = $DB->start_delegated_transaction();
-        $DB->set_field(plan_store::TABLE_ITEM, 'clerkentityid', $clerkentityid, ['planid' => $planid, 'userid' => $userid]);
+        self::update_item($planid, $userid, ['clerkentityid' => $clerkentityid]);
         assignments::save((int)$plan->optionid, [$userid => $clerkentityid], $usermodified);
-        $transaction->allow_commit();
+        return $plan;
+    }
+
+    /**
+     * Saves the clerks of the assignment form. If the option has a draft plan, it changes with them: a planned
+     * participant gets the new clerk only if the clerk is free in the slot. All or nothing: if one change does not work,
+     * nothing is saved.
+     *
+     * @param int $optionid
+     * @param array $clerks user id => clerk entity id, 0 for none
+     * @param int $usermodified
+     * @return void
+     * @throws \moodle_exception with the reason, when nothing is saved
+     */
+    public static function save_assignments(int $optionid, array $clerks, int $usermodified): void {
+        global $DB;
+
+        $plan = plan_store::latest($optionid);
+        $items = $plan !== null && $plan->status === plan_store::READY ? plan_store::items((int)$plan->id) : [];
+
+        $transaction = $DB->start_delegated_transaction();
+        try {
+            foreach ($items as $userid => $item) {
+                $clerk = (int)($clerks[$userid] ?? 0);
+                if ($clerk === (int)$item->clerkentityid) {
+                    continue;
+                }
+                if ($item->slotstart === null) {
+                    // Not planned: there is no slot to check, the plan only notes the new clerk.
+                    self::update_item((int)$plan->id, (int)$userid, ['clerkentityid' => $clerk ?: null]);
+                } else if ($clerk <= 0) {
+                    throw new \moodle_exception('change_noclerk', 'bookingextension_examplanning');
+                } else {
+                    self::apply_clerk((int)$plan->id, (int)$userid, $clerk, $usermodified);
+                }
+            }
+            assignments::save($optionid, $clerks, $usermodified);
+            $transaction->allow_commit();
+        } catch (\Throwable $e) {
+            $transaction->rollback($e);
+        }
+        // A new clerk of a distribution that enrols the clerks is enrolled, the old one unenrolled.
+        clerk_enrolment::sync_options([$optionid]);
     }
 
     /**
@@ -156,8 +243,24 @@ final class plan_editor {
      * @return void
      */
     private static function set_slot(int $planid, int $userid, int $start, int $end): void {
-        global $DB;
+        self::update_item($planid, $userid, ['slotstart' => $start, 'slotend' => $end]);
+    }
+
+    /**
+     * Changes an entry of a draft plan by hand and notes who did it and when.
+     *
+     * @param int $planid
+     * @param int $userid the participant
+     * @param array $fields field => value
+     * @return void
+     */
+    private static function update_item(int $planid, int $userid, array $fields): void {
+        global $DB, $USER;
         $id = $DB->get_field(plan_store::TABLE_ITEM, 'id', ['planid' => $planid, 'userid' => $userid], MUST_EXIST);
-        $DB->update_record(plan_store::TABLE_ITEM, (object)['id' => $id, 'slotstart' => $start, 'slotend' => $end]);
+        $DB->update_record(plan_store::TABLE_ITEM, (object)($fields + [
+            'id' => $id,
+            'usermodified' => (int)$USER->id,
+            'timemodified' => time(),
+        ]));
     }
 }

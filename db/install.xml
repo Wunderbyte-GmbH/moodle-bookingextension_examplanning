@@ -78,10 +78,32 @@
                 <INDEX NAME="run_ix" UNIQUE="false" FIELDS="runid"/>
             </INDEXES>
         </TABLE>
-                <TABLE NAME="bookingextension_examplanning_plan" COMMENT="A run of the distribution of an option, before it is booked.">
+        <TABLE NAME="bookingextension_examplanning_batch" COMMENT="A run of the admin page over all planned options: try, distribute or book, with its report.">
+            <FIELDS>
+                <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+                <FIELD NAME="mode" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="try, distribute or book"/>
+                <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="queued, running, done, failed"/>
+                <FIELD NAME="complete" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 if every participant could be planned or booked"/>
+                <FIELD NAME="enrolclerks" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="1 if the clerks of the draft plans of this distribution are enrolled in the courses"/>
+                <FIELD NAME="report" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="The report as json"/>
+                <FIELD NAME="error" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Why the run failed"/>
+                <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Who started the run"/>
+                <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+                <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+            </FIELDS>
+            <KEYS>
+                <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+                <KEY NAME="usermodified_fk" TYPE="foreign" FIELDS="usermodified" REFTABLE="user" REFFIELDS="id"/>
+            </KEYS>
+            <INDEXES>
+                <INDEX NAME="mode_status_ix" UNIQUE="false" FIELDS="mode, status"/>
+            </INDEXES>
+        </TABLE>
+        <TABLE NAME="bookingextension_examplanning_plan" COMMENT="A run of the distribution of an option, before it is booked.">
             <FIELDS>
                 <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
                 <FIELD NAME="optionid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="The booking option"/>
+                <FIELD NAME="batchid" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="The run on the admin page that made this plan, null for a plan of the option page"/>
                 <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" SEQUENCE="false" COMMENT="queued, running, ready, failed, confirming, booked"/>
                 <FIELD NAME="seed" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Null for the plain order, a number for a shuffle"/>
                 <FIELD NAME="error" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="Why the run failed"/>
@@ -92,6 +114,7 @@
             <KEYS>
                 <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
                 <KEY NAME="optionid_fk" TYPE="foreign" FIELDS="optionid" REFTABLE="booking_options" REFFIELDS="id"/>
+                <KEY NAME="batchid_fk" TYPE="foreign" FIELDS="batchid" REFTABLE="bookingextension_examplanning_batch" REFFIELDS="id"/>
             </KEYS>
             <INDEXES>
                 <INDEX NAME="option_status_ix" UNIQUE="false" FIELDS="optionid, status"/>
@@ -107,6 +130,8 @@
                 <FIELD NAME="slotstart" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false" COMMENT="Null if the participant could not be planned"/>
                 <FIELD NAME="slotend" TYPE="int" LENGTH="10" NOTNULL="false" SEQUENCE="false"/>
                 <FIELD NAME="reasons" TYPE="text" NOTNULL="false" SEQUENCE="false" COMMENT="JSON: why there is no slot"/>
+                <FIELD NAME="usermodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="Who changed the entry by hand after the distribution, 0 if nobody did"/>
+                <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false" COMMENT="When it was changed by hand, 0 if never"/>
             </FIELDS>
             <KEYS>
                 <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
@@ -115,6 +140,22 @@
             </KEYS>
             <INDEXES>
                 <INDEX NAME="plan_user_uix" UNIQUE="true" FIELDS="planid, userid"/>
+            </INDEXES>
+        </TABLE>
+        <TABLE NAME="bookingextension_examplanning_enrol" COMMENT="Clerks the extension enrolled in a course, so only they are unenrolled again.">
+            <FIELDS>
+                <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+                <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false"/>
+                <FIELD NAME="userid" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="false" COMMENT="The clerk"/>
+                <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" SEQUENCE="false"/>
+            </FIELDS>
+            <KEYS>
+                <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+                <KEY NAME="courseid_fk" TYPE="foreign" FIELDS="courseid" REFTABLE="course" REFFIELDS="id"/>
+                <KEY NAME="userid_fk" TYPE="foreign" FIELDS="userid" REFTABLE="user" REFFIELDS="id"/>
+            </KEYS>
+            <INDEXES>
+                <INDEX NAME="course_user_ix" UNIQUE="true" FIELDS="courseid, userid"/>
             </INDEXES>
         </TABLE>
     </TABLES>

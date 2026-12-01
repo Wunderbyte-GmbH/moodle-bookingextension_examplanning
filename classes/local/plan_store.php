@@ -30,7 +30,6 @@ final class plan_store {
     public const TABLE_PLAN = 'bookingextension_examplanning_plan';
     /** @var string Table of the participants of a run. */
     public const TABLE_ITEM = 'bookingextension_examplanning_plan_item';
-
     /** @var string The run waits for the task. */
     public const QUEUED = 'queued';
     /** @var string The task computes the run. */
@@ -43,6 +42,8 @@ final class plan_store {
     public const CONFIRMING = 'confirming';
     /** @var string The run is booked. */
     public const BOOKED = 'booked';
+    /** @var string A newer distribution replaced the draft plan: it can no longer be changed or booked. */
+    public const SUPERSEDED = 'superseded';
 
     /**
      * Starts a new run of an option.
@@ -50,13 +51,15 @@ final class plan_store {
      * @param int $optionid
      * @param int|null $seed null for the plain order, a number for a shuffle
      * @param int $userid who started it
+     * @param int|null $batchid the run of the admin page that makes this plan, null for the option page
      * @return int id of the run
      */
-    public static function create(int $optionid, ?int $seed, int $userid): int {
+    public static function create(int $optionid, ?int $seed, int $userid, ?int $batchid = null): int {
         global $DB;
         $now = time();
         return (int)$DB->insert_record(self::TABLE_PLAN, (object)[
             'optionid' => $optionid,
+            'batchid' => $batchid,
             'status' => self::QUEUED,
             'seed' => $seed,
             'usermodified' => $userid,
@@ -104,6 +107,31 @@ final class plan_store {
             'error' => $error,
             'timemodified' => time(),
         ]);
+    }
+
+    /**
+     * Marks the draft plans that a new distribution replaces: those of earlier distributions, and those of the option
+     * page for the options in the new distribution.
+     *
+     * @param int $batchid the new distribution
+     * @param int[] $optionids the options in it
+     * @return void
+     */
+    public static function supersede(int $batchid, array $optionids): void {
+        global $DB;
+        $params = ['superseded' => self::SUPERSEDED, 'now' => time(), 'ready' => self::READY, 'batchid' => $batchid];
+        $replaced = 'batchid IS NOT NULL';
+        if ($optionids) {
+            [$insql, $inparams] = $DB->get_in_or_equal($optionids, SQL_PARAMS_NAMED, 'opt');
+            $replaced .= " OR optionid $insql";
+            $params += $inparams;
+        }
+        $DB->execute(
+            "UPDATE {" . self::TABLE_PLAN . "}
+                SET status = :superseded, timemodified = :now
+              WHERE status = :ready AND (batchid IS NULL OR batchid <> :batchid) AND ($replaced)",
+            $params
+        );
     }
 
     /**

@@ -28,10 +28,14 @@
     * hasplan - there is a computed or booked run
     * editable - the run is computed, not booked: it can be changed and confirmed
     * booked - the run is booked
+    * inbatch - the draft plan belongs to the distribution of the admin page: only changes here, booking there
+    * batchurl - the admin page
     * planid - id of the computed run
     * computed - when it was computed
     * planned - [{userid, time, participant, clerk}]
     * unplanned - [{participant, reasons: [text]}]
+    * hasitems - the shown run has participants
+    * alreadybooked - [{time, participant, clerk}] participants with a booked exam, not shown when the run is booked
 
     Example context (json):
     {
@@ -41,16 +45,23 @@
         "hasplan": true,
         "editable": true,
         "booked": false,
+        "inbatch": false,
+        "batchurl": "https://example.com/batch.php",
         "planid": 5,
         "computed": "Tuesday, 3 November 2026, 10:15",
         "planned": [{"userid": 7, "time": "Tue, 17.11.2026 09:00–09:30", "participant": "Jacob Demo", "clerk": "Billy Teachy"}],
-        "unplanned": [{"participant": "Georg Demo", "reasons": ["No clerk is assigned."]}]
+        "unplanned": [{"participant": "Georg Demo", "reasons": ["No clerk is assigned."]}],
+        "hasitems": true,
+        "alreadybooked": [{"time": "Mon, 9.11.2026 10:00–10:30", "participant": "Anna Demo", "clerk": "Billy Teachy"}]
     }
 }}
 <div class="bookingextension-examplanning-plan mt-5" data-region="plan-section" {{#busy}}data-busy="1"{{/busy}}
     {{#hasplan}}data-planid="{{planid}}"{{/hasplan}}>
     <h3>{{#str}} plan_heading, bookingextension_examplanning {{/str}}</h3>
-    {{^booked}}
+    {{#inbatch}}
+    <div class="alert alert-info">{{#str}} plan_inbatch, bookingextension_examplanning, {{batchurl}} {{/str}}</div>
+    {{/inbatch}}
+    {{^booked}}{{^inbatch}}
     <form method="post" action="{{actionurl}}" class="mb-3">
         <input type="hidden" name="sesskey" value="{{sesskey}}">
         <button type="submit" name="action" value="distribute" class="btn btn-primary" {{#busy}}disabled{{/busy}}
@@ -65,7 +76,7 @@
         {{/hasplan}}
         <p class="text-muted small mt-2 mb-0">{{#str}} plan_distribute_help, bookingextension_examplanning {{/str}}</p>
     </form>
-    {{/booked}}
+    {{/inbatch}}{{/booked}}
 
     {{#queued}}
         <div class="alert alert-info">{{#str}} plan_queued, bookingextension_examplanning {{/str}}</div>
@@ -84,6 +95,9 @@
         {{#booked}}
         <h4 class="mt-4">{{#str}} plan_booked, bookingextension_examplanning, {{computed}} {{/str}}</h4>
         {{/booked}}
+        {{^hasitems}}
+        <div class="alert alert-info">{{#str}} plan_nothingtoplan, bookingextension_examplanning {{/str}}</div>
+        {{/hasitems}}
         {{#planned.0}}
         <table class="table table-sm table-striped">
             <thead>
@@ -140,11 +154,13 @@
             {{/unplanned}}
         </ul>
         {{/unplanned.0}}
+        {{#planned.0}}
         {{^unplanned.0}}
         {{#editable}}
         <p class="text-success">{{#str}} plan_allplanned, bookingextension_examplanning {{/str}}</p>
         {{/editable}}
         {{/unplanned.0}}
+        {{/planned.0}}
         {{#booked}}
         <form method="post" action="{{actionurl}}" class="mt-3" data-action="plan-confirm"
             data-question="{{#str}} rollbackq, bookingextension_examplanning {{/str}}">
@@ -155,7 +171,8 @@
             <p class="text-muted small mt-2 mb-0">{{#str}} rollback_help, bookingextension_examplanning {{/str}}</p>
         </form>
         {{/booked}}
-        {{#editable}}
+        {{#planned.0}}
+        {{#editable}}{{^inbatch}}
         <form method="post" action="{{actionurl}}" class="mt-3" data-action="plan-confirm"
             data-question="{{#str}} plan_confirmq, bookingextension_examplanning {{/str}}">
             <input type="hidden" name="sesskey" value="{{sesskey}}">
@@ -164,9 +181,35 @@
             </button>
             <p class="text-muted small mt-2 mb-0">{{#str}} plan_confirm_help, bookingextension_examplanning {{/str}}</p>
         </form>
-        {{/editable}}
+        {{/inbatch}}{{/editable}}
+        {{/planned.0}}
     {{/hasplan}}
     {{^hasplan}}
         {{^busy}}<p class="text-muted">{{#str}} plan_none, bookingextension_examplanning {{/str}}</p>{{/busy}}
     {{/hasplan}}
+
+    {{#alreadybooked.0}}
+    <h4 class="mt-4">{{#str}} plan_alreadybooked, bookingextension_examplanning {{/str}}</h4>
+    <p class="text-muted small">{{#str}} plan_alreadybooked_help, bookingextension_examplanning {{/str}}</p>
+    <table class="table table-sm">
+        <thead>
+            <tr>
+                <th scope="col">{{#str}} plan_time, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} plan_participant, bookingextension_examplanning {{/str}}</th>
+                <th scope="col">{{#str}} plan_clerk, bookingextension_examplanning {{/str}}</th>
+                <th scope="col"><span class="sr-only visually-hidden">{{#str}} plan_alreadybooked, bookingextension_examplanning {{/str}}</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            {{#alreadybooked}}
+            <tr>
+                <td>{{time}}</td>
+                <td>{{participant}}</td>
+                <td>{{clerk}}</td>
+                <td><span class="badge bg-success badge-success">{{#str}} plan_alreadybooked, bookingextension_examplanning {{/str}}</span></td>
+            </tr>
+            {{/alreadybooked}}
+        </tbody>
+    </table>
+    {{/alreadybooked.0}}
 </div>
