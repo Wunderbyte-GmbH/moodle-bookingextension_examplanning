@@ -24,13 +24,13 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version = 2026113000;
+$plugin->version = 2026120300;
 $plugin->requires = 2024100700; // Requires this Moodle version. Current: Moodle 4.5.
 $plugin->component = 'bookingextension_examplanning';
 $plugin->maturity = MATURITY_ALPHA;
-$plugin->release = '0.1.0';
-$plugin->supported = [405, 501];
+$plugin->release = '0.1.1';
 $plugin->dependencies = [
-    'mod_booking' => 2026031101,
-    'local_entities' => 2026102802,
+    'mod_booking' => 2026112000,
+    'local_wunderbyte_table' => 2026112000,
+    'local_entities' => 2026120300,
 ];

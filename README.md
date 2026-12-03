@@ -11,13 +11,44 @@ The trainer of a slot booking option plans the exams of all participants:
    planning period of local_entities.
 4. The trainer adjusts the draft (move, swap, shuffle) and confirms it. Only then the bookings are created and the
    clerks are notified.
+5. A booked plan can be taken back before its first exam: all bookings are cancelled and the plan is a draft again.
 
 Participants of a planned option can not book a slot themselves.
 
+## Distributing all exams at once
+
+Users with the capability `bookingextension/examplanning:planall` (managers by default) find the page "Distribute and
+book all exams" in the Booking folder of the site administration and in the main navigation. It distributes the
+participants of all planned options in one calendar, so no examiner or clerk is planned twice, all or nothing:
+
+- "Try" only checks whether every open participant can be planned.
+- "Distribute" saves the distribution as draft plans of the options; the trainers can still change them on the exam
+  planning page of their option. Afterwards "Check current distribution" keeps their changes and adds new
+  participants, "Distribute anew" starts over and asks first when trainers have changed something.
+- "Book" books the saved distribution, only when every exam can still be booked.
+- "Enrol the clerks in the courses" enrols the clerks as non-editing teachers in the courses of their exams and keeps
+  the enrolments up to date; clerks see their exams read only on the exam planning page ("My protocols").
+
+The runs are done in the background; the page shows the state and the report of the newest run, the current
+distribution and the clerks who may not have looked at their calendar.
+
+## Capabilities
+
+- `bookingextension/examplanning:plan`: plan the exams of a booking option (in addition to the trainers of the option).
+- `bookingextension/examplanning:planall`: distribute and book the exams of all booking options (managers by default).
+
+## Booking rules
+
+The rule condition "Clerk of the exam" addresses the clerks of the booked exams of an option. When the rule reacts on
+an event about a participant, only the clerk of that participant is addressed.
+
 ## Requirements
 
-- mod_booking with the booking restriction hook (`bookingrestriction_interface`, condition `extensionrestriction`)
-- local_entities 2026102802 or newer
+- mod_booking 2026112000 or newer (booking restriction hook `bookingrestriction_interface`, condition
+  `extensionrestriction`)
+- local_wunderbyte_table 2026112000 or newer
+- local_entities 2026120300 or newer (persons, pools, unavailability, planning period and daily limit; managers set
+  the planning period and the daily limit on its page "Planning")
 
 ## Installation
 
