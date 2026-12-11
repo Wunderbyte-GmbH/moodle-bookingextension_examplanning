@@ -77,6 +77,7 @@ $string['batch_removed'] = 'Removed';
 $string['batch_running'] = 'The run is being done…';
 $string['batch_state'] = 'State';
 $string['batch_title'] = 'Distribute and book all exams';
+$string['batch_title_admin'] = 'Booking extension: Distribute and book all exams';
 $string['batch_try'] = 'Try';
 $string['batch_try_help'] = 'Checks all exams and shows whether every open participant can be planned. Nothing is changed.';
 $string['bookingrestricted'] = 'The trainer plans the exam dates. You will see your date as soon as it is booked.';

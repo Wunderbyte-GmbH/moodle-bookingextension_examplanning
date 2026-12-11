@@ -115,10 +115,11 @@ class examplanning extends bookingextension implements bookingextension_interfac
 
         $adminroot->add('modbookingfolder', $page);
 
-        // The page that distributes and books the exams of all planned options at once.
+        // The page that distributes and books the exams of all planned options at once. In the administration
+        // tree its name carries the prefix of the booking extensions, the page itself keeps the short title.
         $adminroot->add('modbookingfolder', new \admin_externalpage(
             'bookingextension_examplanning_batch',
-            get_string('batch_title', 'bookingextension_examplanning'),
+            get_string('batch_title_admin', 'bookingextension_examplanning'),
             new \moodle_url('/mod/booking/bookingextension/examplanning/batch.php'),
             'bookingextension/examplanning:planall'
         ));

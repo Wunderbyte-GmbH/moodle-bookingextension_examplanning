@@ -1,3 +1,5 @@
+* Improvement: The page "Distribute and book all exams" is listed in the site administration as "Booking extension: Distribute and book all exams", like the settings page of the extension. On the overview of the plugin settings it had no prefix and could not be told to belong to a booking extension. The page itself and its link in the main navigation keep the short title.
+
 ## Version 0.1.1 (2026120300)
 * Improvement: The required versions of the plugins the extension builds on are raised: mod_booking 2026112000, local_wunderbyte_table 2026112000 (now declared as a dependency, the pages of the extension use its tables) and local_entities 2026120300, whose new page "Planning" lets managers without administrator rights set the planning period and the default daily limit the distribution reads. The list of supported Moodle versions is no longer declared separately; the required Moodle version (4.5) stays.
 

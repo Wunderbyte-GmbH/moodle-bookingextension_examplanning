@@ -77,6 +77,7 @@ $string['batch_removed'] = 'Entfernt';
 $string['batch_running'] = 'Der Lauf wird ausgeführt…';
 $string['batch_state'] = 'Status';
 $string['batch_title'] = 'Alle Prüfungen verteilen und buchen';
+$string['batch_title_admin'] = 'Booking-Erweiterung: Alle Prüfungen verteilen und buchen';
 $string['batch_try'] = 'Probelauf';
 $string['batch_try_help'] = 'Prüft alle Prüfungen und zeigt, ob jeder offene Teilnehmer planbar ist. Es wird nichts verändert.';
 $string['bookingrestricted'] = 'Die Prüfungstermine plant Ihr Trainer. Sie sehen Ihren Termin, sobald er gebucht ist.';
