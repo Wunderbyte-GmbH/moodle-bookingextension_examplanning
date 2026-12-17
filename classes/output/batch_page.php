@@ -191,21 +191,22 @@ final class batch_page implements \renderable, \templatable {
      * @return array[] name, url, participants, changed, ok, problem
      */
     private function current(?\stdClass $distribution): array {
-        global $DB;
         if ($distribution === null) {
             return [];
         }
         $linked = array_flip(batch_workflow::option_ids());
         $rows = [];
-        $plans = $DB->get_records(
-            plan_store::TABLE_PLAN,
-            ['batchid' => $distribution->id, 'status' => plan_store::READY],
-            'optionid'
-        );
-        foreach ($plans as $plan) {
+        foreach (plan_store::of_batch((int)$distribution->id) as $plan) {
+            // A discarded plan stays in the list, so that nobody misses that the option has to be distributed again.
+            $discarded = $plan->status === plan_store::SUPERSEDED;
+            if (!$discarded && $plan->status !== plan_store::READY) {
+                continue;
+            }
             $items = plan_store::items((int)$plan->id);
             $problem = '';
-            if (!isset($linked[(int)$plan->optionid])) {
+            if ($discarded) {
+                $problem = get_string('batch_discarded', 'bookingextension_examplanning');
+            } else if (!isset($linked[(int)$plan->optionid])) {
                 $problem = get_string('batch_notplanned', 'bookingextension_examplanning');
             } else {
                 try {
@@ -216,7 +217,10 @@ final class batch_page implements \renderable, \templatable {
             }
             $rows[] = $this->option_head((int)$plan->optionid) + [
                 'participants' => count($items),
-                'changed' => count(array_filter($items, static fn($item): bool => (int)$item->usermodified > 0)),
+                // The changes in a discarded plan are lost already, so a new distribution does not have to ask about them.
+                'changed' => $discarded
+                    ? 0
+                    : count(array_filter($items, static fn($item): bool => (int)$item->usermodified > 0)),
                 'ok' => $problem === '',
                 'problem' => $problem,
             ];

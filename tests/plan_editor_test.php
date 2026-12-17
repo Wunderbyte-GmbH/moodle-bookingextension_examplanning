@@ -26,6 +26,7 @@ use bookingextension_examplanning\local\planned_options;
 use local_entities\persons;
 use local_entities\planning_period;
 use local_entities\unavailability;
+use mod_booking\booking_option;
 use mod_booking\singleton_service;
 use mod_booking\teachers_handler;
 
@@ -223,5 +224,73 @@ final class plan_editor_test extends \advanced_testcase {
 
         $this->expectExceptionMessage(get_string('change_notready', 'bookingextension_examplanning'));
         plan_editor::swap($this->planid, $this->users['anna'], $this->users['ben']);
+    }
+
+    /**
+     * Changes the slot configuration of the option after the draft plan was made.
+     *
+     * @param array $fields field => value
+     * @return void
+     */
+    private function change_slots(array $fields): void {
+        global $DB;
+        foreach ($fields as $field => $value) {
+            $DB->set_field('booking_slot_config', $field, $value, ['optionid' => $this->optionid]);
+        }
+        booking_option::purge_cache_for_option($this->optionid);
+        singleton_service::destroy_instance();
+    }
+
+    /**
+     * Changes after which the times of the draft plan (09:00 and 10:00, an hour each) no longer fit.
+     *
+     * @return array
+     */
+    public static function outdated_provider(): array {
+        return [
+            'The slots are shorter, their ends do not exist any more' => [['slot_duration_minutes' => 30]],
+            'The slots stay, the buffer is longer than the pause' => [['buffer_cooldown_minutes' => 30]],
+        ];
+    }
+
+    /**
+     * A draft plan that no longer fits the slots is discarded when the clerks are saved, and the clerks are saved. Before,
+     * the examiner was reported as occupied whoever was chosen, as the exams of the draft plan were too close.
+     *
+     * @dataProvider outdated_provider
+     * @param array $fields the change of the slot configuration
+     * @return void
+     */
+    public function test_save_assignments_discards_an_outdated_plan(array $fields): void {
+        $this->assertFalse(plan_editor::is_outdated(plan_store::get($this->planid)));
+        $this->change_slots($fields);
+        $this->assertTrue(plan_editor::is_outdated(plan_store::get($this->planid)));
+
+        $discarded = plan_editor::save_assignments($this->optionid, [
+            $this->users['anna'] => $this->clerks['c'],
+            $this->users['ben'] => $this->clerks['a'],
+        ], 2);
+
+        $this->assertSame($this->planid, (int)$discarded->id);
+        $this->assertSame(plan_store::SUPERSEDED, plan_store::get($this->planid)->status);
+        $assigned = assignments::get($this->optionid);
+        $this->assertSame($this->clerks['c'], $assigned[$this->users['anna']]);
+        $this->assertSame($this->clerks['a'], $assigned[$this->users['ben']]);
+    }
+
+    /**
+     * A draft plan that fits the slots stays a draft plan and takes the new clerk over.
+     *
+     * @return void
+     */
+    public function test_save_assignments_keeps_a_fitting_plan(): void {
+        $discarded = plan_editor::save_assignments($this->optionid, [
+            $this->users['anna'] => $this->clerks['c'],
+            $this->users['ben'] => $this->clerks['b'],
+        ], 2);
+
+        $this->assertNull($discarded);
+        $this->assertSame(plan_store::READY, plan_store::get($this->planid)->status);
+        $this->assertSame($this->clerks['c'], (int)plan_store::items($this->planid)[$this->users['anna']]->clerkentityid);
     }
 }

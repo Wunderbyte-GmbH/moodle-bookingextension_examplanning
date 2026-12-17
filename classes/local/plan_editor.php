@@ -179,24 +179,58 @@ final class plan_editor {
     }
 
     /**
+     * Do the times of a draft plan no longer fit the slots of the option, so that it can not be booked as it is?
+     *
+     * That is so when a slot does not exist any more, or when two exams are closer than the buffer allows now. All exams
+     * of a plan have the same examiner, so the examiner would be occupied whoever is the clerk.
+     *
+     * @param \stdClass $plan
+     * @return bool
+     */
+    public static function is_outdated(\stdClass $plan): bool {
+        $slots = option_slots::lookup((int)$plan->optionid);
+        $gap = option_slots::gap((int)$plan->optionid);
+        $free = 0;
+        // The planned participants come first, ordered by time.
+        foreach (plan_store::items((int)$plan->id) as $item) {
+            if ($item->slotstart === null) {
+                break;
+            }
+            if (!isset($slots[$item->slotstart . ':' . $item->slotend]) || (int)$item->slotstart < $free) {
+                return true;
+            }
+            $free = (int)$item->slotend + $gap;
+        }
+        return false;
+    }
+
+    /**
      * Saves the clerks of the assignment form. If the option has a draft plan, it changes with them: a planned
      * participant gets the new clerk only if the clerk is free in the slot. All or nothing: if one change does not work,
      * nothing is saved.
      *
+     * A draft plan whose times no longer fit the slots of the option is discarded instead. Its times say nothing about
+     * the new clerks, and it must not block the assignment the next distribution needs.
+     *
      * @param int $optionid
      * @param array $clerks user id => clerk entity id, 0 for none
      * @param int $usermodified
-     * @return void
+     * @return \stdClass|null the draft plan that was discarded, null if none was
      * @throws \moodle_exception with the reason, when nothing is saved
      */
-    public static function save_assignments(int $optionid, array $clerks, int $usermodified): void {
+    public static function save_assignments(int $optionid, array $clerks, int $usermodified): ?\stdClass {
         global $DB;
 
         $plan = plan_store::latest($optionid);
-        $items = $plan !== null && $plan->status === plan_store::READY ? plan_store::items((int)$plan->id) : [];
+        $isdraft = $plan !== null && $plan->status === plan_store::READY;
+        $discarded = $isdraft && self::is_outdated($plan) ? $plan : null;
+        $items = $isdraft && $discarded === null ? plan_store::items((int)$plan->id) : [];
 
         $transaction = $DB->start_delegated_transaction();
         try {
+            if ($discarded !== null) {
+                plan_store::set_status((int)$discarded->id, plan_store::SUPERSEDED);
+            }
             foreach ($items as $userid => $item) {
                 $clerk = (int)($clerks[$userid] ?? 0);
                 if ($clerk === (int)$item->clerkentityid) {
@@ -218,6 +252,7 @@ final class plan_editor {
         }
         // A new clerk of a distribution that enrols the clerks is enrolled, the old one unenrolled.
         clerk_enrolment::sync_options([$optionid]);
+        return $discarded;
     }
 
     /**

@@ -25,10 +25,12 @@ use bookingextension_examplanning\local\option_slots;
 use bookingextension_examplanning\local\plan_editor;
 use bookingextension_examplanning\local\plan_store;
 use bookingextension_examplanning\local\planned_options;
+use bookingextension_examplanning\output\batch_page;
 use local_entities\daily_limit;
 use local_entities\persons;
 use local_entities\planning_period;
 use local_entities\unavailability;
+use mod_booking\booking_option;
 use mod_booking\singleton_service;
 use mod_booking\teachers_handler;
 
@@ -411,6 +413,38 @@ final class batch_run_test extends \advanced_testcase {
     }
 
     /**
+     * A draft plan discarded by the assignment form is not forgotten: the admin page names it, booking books nothing, and
+     * after a new distribution all exams can be booked.
+     *
+     * @return void
+     */
+    public function test_discarded_plan_blocks_booking_until_distributed_again(): void {
+        global $DB, $PAGE;
+        self::do_run(batch_workflow::MODE_DISTRIBUTE);
+        $anna = $this->options['anna'];
+        $DB->set_field('booking_slot_config', 'slot_duration_minutes', 30, ['optionid' => $anna]);
+        booking_option::purge_cache_for_option($anna);
+        singleton_service::destroy_instance();
+        $this->assertNotNull(plan_editor::save_assignments($anna, [$this->users['anna'] => $this->clerk], 2));
+        $discarded = get_string('batch_discarded', 'bookingextension_examplanning');
+
+        $page = new batch_page(new \moodle_url('/'));
+        $current = $page->export_for_template($PAGE->get_renderer('core'))['current'];
+        $this->assertCount(2, $current);
+        $this->assertContains($discarded, array_column($current, 'problem'));
+
+        $book = self::do_run(batch_workflow::MODE_BOOK);
+        $this->assertSame(0, (int)$book->complete);
+        $this->assertSame($discarded, $book->report['options'][$anna]['problem']);
+        $this->assertNull($book->report['options'][$this->options['ben']]['problem']);
+        $this->assertSame(0, $this->bookings());
+
+        $this->assertSame(1, (int)self::do_run(batch_workflow::MODE_DISTRIBUTE)->complete);
+        $this->assertSame(1, (int)self::do_run(batch_workflow::MODE_BOOK)->complete);
+        $this->assertSame(2, $this->bookings());
+    }
+
+    /**
      * A new participant of the course of an option, with the shared clerk.
      *
      * @param string $option name of the participant whose option it is
@@ -486,6 +520,11 @@ final class batch_run_test extends \advanced_testcase {
         $this->assertSame(1, $recheck->report['options'][$this->options['ben']]['removed']);
         $this->assertSame([], plan_store::items($planid));
         $this->assertSame(plan_store::SUPERSEDED, plan_store::get($planid)->status);
+
+        // The empty plan does not keep the others from being booked.
+        $book = self::do_run(batch_workflow::MODE_BOOK);
+        $this->assertSame(1, (int)$book->complete);
+        $this->assertSame(1, $book->report['options'][$this->options['anna']]['booked']);
     }
 
     /**

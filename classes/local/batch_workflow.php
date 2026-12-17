@@ -220,13 +220,15 @@ final class batch_workflow {
         if ($distribution === null) {
             return ['complete' => false, 'error' => 'nodistribution', 'distribution' => null, 'options' => []];
         }
-        $planids = $DB->get_records_menu(plan_store::TABLE_PLAN, ['batchid' => $distribution->id], 'optionid', 'optionid, id');
-
         $report = ['complete' => true, 'error' => null, 'distribution' => (int)$distribution->id, 'options' => []];
         $linked = array_flip(self::option_ids());
-        foreach ($planids as $optionid => $planid) {
+        foreach (plan_store::of_batch((int)$distribution->id) as $optionid => $plan) {
+            $planid = (int)$plan->id;
             $problem = null;
-            if (!isset($linked[(int)$optionid])) {
+            if ($plan->status === plan_store::SUPERSEDED) {
+                $problem = get_string('batch_discarded', 'bookingextension_examplanning');
+                $report['complete'] = false;
+            } else if (!isset($linked[(int)$optionid])) {
                 // The option is no longer planned by the trainer, or the planning is switched off: nothing is booked.
                 $problem = get_string('batch_notplanned', 'bookingextension_examplanning');
                 $report['complete'] = false;

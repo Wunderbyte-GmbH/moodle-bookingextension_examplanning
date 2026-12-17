@@ -63,6 +63,16 @@ final class option_slots {
     }
 
     /**
+     * The slots of the option as keys, to look up whether a planned exam still has its slot.
+     *
+     * @param int $optionid
+     * @return array "start:end" => int
+     */
+    public static function lookup(int $optionid): array {
+        return array_flip(array_map(static fn(array $slot): string => $slot[0] . ':' . $slot[1], self::slots($optionid)));
+    }
+
+    /**
      * Seconds that must be free after an exam: the buffer of the slot configuration of the option.
      *
      * @param int $optionid

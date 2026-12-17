@@ -42,7 +42,10 @@ final class plan_store {
     public const CONFIRMING = 'confirming';
     /** @var string The run is booked. */
     public const BOOKED = 'booked';
-    /** @var string A newer distribution replaced the draft plan: it can no longer be changed or booked. */
+    /**
+     * @var string The draft plan can no longer be changed or booked: a newer distribution replaced it, or it was discarded
+     *             because its times no longer fit the slots of the option.
+     */
     public const SUPERSEDED = 'superseded';
 
     /**
@@ -89,6 +92,25 @@ final class plan_store {
         global $DB;
         $records = $DB->get_records(self::TABLE_PLAN, ['optionid' => $optionid], 'id DESC', '*', 0, 1);
         return $records ? reset($records) : null;
+    }
+
+    /**
+     * The plans of a distribution of the admin page, the newest one of each option.
+     *
+     * A superseded plan without participants is left out: nobody was left to plan. A superseded plan with participants
+     * was discarded and is still part of the distribution, so that the option is not forgotten when booking.
+     *
+     * @param int $batchid
+     * @return \stdClass[] option id => plan
+     */
+    public static function of_batch(int $batchid): array {
+        global $DB;
+        $plans = [];
+        foreach ($DB->get_records(self::TABLE_PLAN, ['batchid' => $batchid], 'optionid, id') as $plan) {
+            $plans[(int)$plan->optionid] = $plan;
+        }
+        return array_filter($plans, static fn(\stdClass $plan): bool => $plan->status !== self::SUPERSEDED
+            || $DB->record_exists(self::TABLE_ITEM, ['planid' => $plan->id]));
     }
 
     /**

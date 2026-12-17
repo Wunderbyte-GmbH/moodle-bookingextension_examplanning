@@ -119,8 +119,7 @@ final class plan_confirmer {
 
         // Every exam must still work with the data of now.
         $validator = plan_editor::validator($plan);
-        $slots = array_map(static fn(array $slot): string => $slot[0] . ':' . $slot[1], option_slots::slots((int)$plan->optionid));
-        $slots = array_flip($slots);
+        $slots = option_slots::lookup((int)$plan->optionid);
         $problems = [];
         foreach ($items as $userid => $item) {
             // The slot must still exist: the slots of the option may have changed since the distribution.
