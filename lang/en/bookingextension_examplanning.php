@@ -96,6 +96,7 @@ $string['change_nofree'] = 'no free slot';
 $string['change_noslot'] = 'The slot does not exist.';
 $string['change_notargets'] = 'There is nothing to choose.';
 $string['change_notready'] = 'The draft plan can not be changed now.';
+$string['change_outdated'] = 'The times of the draft plan no longer fit the slots of the option, so it can not be booked as it is. The examiner may be occupied here only because the exams are now too close to each other. Distribute again, or move the exams until all of them fit.';
 $string['change_save'] = 'Save';
 $string['change_saved'] = 'The draft plan is changed.';
 $string['change_swap'] = 'Swap with…';

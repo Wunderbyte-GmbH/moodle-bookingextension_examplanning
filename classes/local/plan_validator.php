@@ -71,7 +71,8 @@ final class plan_validator {
             $targets[] = [
                 'start' => (int)$start,
                 'end' => (int)$end,
-                'current' => (int)$start === $item['start'],
+                // After a change of the duration a slot with the same start is another one, the participant can move there.
+                'current' => (int)$start === $item['start'] && (int)$end === $item['end'],
                 'problem' => self::problem($calendar, $item['examiner'], $item['clerk'], (int)$start, (int)$end),
             ];
         }

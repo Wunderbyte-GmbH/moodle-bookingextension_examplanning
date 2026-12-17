@@ -96,6 +96,7 @@ $string['change_nofree'] = 'kein freier Slot';
 $string['change_noslot'] = 'Diesen Slot gibt es nicht.';
 $string['change_notargets'] = 'Es gibt nichts zur Auswahl.';
 $string['change_notready'] = 'Der Vorab-Plan kann gerade nicht geändert werden.';
+$string['change_outdated'] = 'Die Zeiten des Vorab-Plans passen nicht mehr zu den Slots der Option, so kann er nicht gebucht werden. Der Prüfer ist hier eventuell nur deshalb belegt, weil die Prüfungen jetzt zu dicht beieinander liegen. Verteilen Sie neu oder verschieben Sie die Prüfungen, bis alle passen.';
 $string['change_save'] = 'Speichern';
 $string['change_saved'] = 'Der Vorab-Plan ist geändert.';
 $string['change_swap'] = 'Tauschen mit…';

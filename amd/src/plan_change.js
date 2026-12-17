@@ -141,7 +141,7 @@ const openDialog = async(planid, userid, kind, participant) => {
     } else {
         body = choices(response.targets, now);
     }
-    if (response.hint && response.targets.length) {
+    if (response.hint) {
         body = `<div class="alert alert-warning">${escape(response.hint)}</div>${body}`;
     }
 

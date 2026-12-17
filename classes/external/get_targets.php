@@ -81,7 +81,9 @@ final class get_targets extends external_api {
         $reason = static fn(?array $problem): string => $problem === null ? '' : problem_text::describe($problem);
 
         $targets = [];
-        $hint = '';
+        // An outdated plan can still be repaired by moving its exams. The hint explains why somebody is occupied in it.
+        $outdated = plan_editor::is_outdated($plan);
+        $hint = $outdated ? get_string('change_outdated', 'bookingextension_examplanning') : '';
         switch ($params['kind']) {
             case self::MOVE:
                 $validator = plan_editor::validator($plan);
@@ -113,7 +115,7 @@ final class get_targets extends external_api {
             case self::CLERK:
                 $candidates = clerk_candidates::for_option($optionid);
                 $current = (int)($items[$params['userid']]->clerkentityid ?? 0);
-                if (plan_editor::is_outdated($plan)) {
+                if ($outdated) {
                     // The plan is discarded with the change, so nobody has to be free at its times.
                     $hint = get_string('change_discards', 'bookingextension_examplanning');
                     $problems = array_fill_keys($candidates, null);
@@ -151,7 +153,7 @@ final class get_targets extends external_api {
                 'current' => new external_value(PARAM_BOOL, 'What the participant has now'),
                 'reason' => new external_value(PARAM_TEXT, 'Why it does not work, empty if it does'),
             ])),
-            'hint' => new external_value(PARAM_TEXT, 'What else the change does, empty for nothing'),
+            'hint' => new external_value(PARAM_TEXT, 'What to know before the change, empty for nothing'),
         ]);
     }
 

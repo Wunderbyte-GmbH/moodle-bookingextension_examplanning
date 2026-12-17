@@ -16,6 +16,7 @@ The trainer of a slot booking option plans the exams of all participants:
 When the slots of the option change (duration, interval, buffer, validity), the times of an existing draft plan may no
 longer fit. Such a plan can not be booked. Saving the clerks on the exam planning page, in the form or with "Change
 clerk…", then saves the clerks and discards the draft plan, including changes made by hand; distribute again afterwards.
+Instead, the draft plan can be repaired with "Move to…", until every exam has a slot that exists.
 
 Participants of a planned option can not book a slot themselves.
 

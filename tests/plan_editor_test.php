@@ -22,6 +22,7 @@ use bookingextension_examplanning\local\assignments;
 use bookingextension_examplanning\local\clerk_sources;
 use bookingextension_examplanning\local\distribution\distribution_result;
 use bookingextension_examplanning\local\option_slots;
+use bookingextension_examplanning\local\plan_confirmer;
 use bookingextension_examplanning\local\plan_editor;
 use bookingextension_examplanning\local\plan_store;
 use bookingextension_examplanning\local\planned_options;
@@ -321,6 +322,49 @@ final class plan_editor_test extends \advanced_testcase {
         $this->assertSame($this->clerks['b'], $assigned[$this->users['ben']]);
         $messages = array_map(static fn($n): string => $n->get_message(), notification::fetch());
         $this->assertSame([get_string('assign_saved_discarded', 'bookingextension_examplanning')], $messages);
+    }
+
+    /**
+     * "Move to" and "Swap with" say that the draft plan no longer fits, and say nothing while it fits.
+     *
+     * @dataProvider outdated_provider
+     * @param array $fields the change of the slot configuration
+     * @return void
+     */
+    public function test_move_and_swap_tell_that_the_plan_is_outdated(array $fields): void {
+        $hint = fn(string $kind): string => get_targets::clean_returnvalue(
+            get_targets::execute_returns(),
+            get_targets::execute($this->planid, $this->users['anna'], $kind)
+        )['hint'];
+        $this->assertSame('', $hint(get_targets::MOVE));
+        $this->assertSame('', $hint(get_targets::SWAP));
+
+        $this->change_slots($fields);
+
+        $expected = get_string('change_outdated', 'bookingextension_examplanning');
+        $this->assertSame($expected, $hint(get_targets::MOVE));
+        $this->assertSame($expected, $hint(get_targets::SWAP));
+    }
+
+    /**
+     * A draft plan whose slots became shorter can be repaired by moving the exams, also to the slot that starts at the
+     * same time: it is another slot now and not the current one.
+     *
+     * @return void
+     */
+    public function test_outdated_plan_can_be_repaired_by_moving(): void {
+        $this->change_slots(['slot_duration_minutes' => 30]);
+        $targets = get_targets::execute($this->planid, $this->users['anna'], get_targets::MOVE)['targets'];
+        $this->assertSame($this->slots[0][0], $targets[0]['value']);
+        $this->assertFalse($targets[0]['current']);
+        $this->assertSame('', $targets[0]['reason']);
+
+        plan_editor::move($this->planid, $this->users['anna'], $this->slots[0][0]);
+        $this->assertTrue(plan_editor::is_outdated(plan_store::get($this->planid)), 'The exam of Ben does not fit yet.');
+        plan_editor::move($this->planid, $this->users['ben'], $this->slots[1][0]);
+
+        $this->assertFalse(plan_editor::is_outdated(plan_store::get($this->planid)));
+        $this->assertCount(2, plan_confirmer::check($this->planid)[1]);
     }
 
     /**
