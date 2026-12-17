@@ -108,6 +108,7 @@ $string['confirm_busy'] = 'Der Vorab-Plan wird gerade gebucht.';
 $string['confirm_empty'] = 'Der Vorab-Plan hat keine Prüflinge.';
 $string['confirm_problems'] = 'Es wurde nichts gebucht, weil sich etwas geändert hat: {$a}';
 $string['confirm_unplanned'] = 'Es wurde nichts gebucht, weil diese Prüflinge nicht planbar sind: {$a}. Klären Sie das mit den Protokollanten und verteilen Sie neu.';
+$string['examclerk'] = 'Der Protokollant der Prüfung. In einer Regel zu einem Ereignis über einen Prüfling (z. B. "Buchungsslot gebucht") dessen Protokollant, egal wer die Mail bekommt.';
 $string['examiner'] = 'Prüfer (Trainer)';
 $string['examiner_many'] = 'Diese Option hat mehr als einen Trainer. Der Trainer ist der Prüfer, deshalb können die Prüfungen nur mit genau einem Trainer geplant werden.';
 $string['examiner_none'] = 'Diese Option hat noch keinen Trainer. Der Trainer ist der Prüfer, deshalb können die Prüfungen erst geplant werden, wenn die Option genau einen Trainer hat.';

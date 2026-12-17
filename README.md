@@ -42,6 +42,23 @@ distribution and the clerks who may not have looked at their calendar.
 The rule condition "Clerk of the exam" addresses the clerks of the booked exams of an option. When the rule reacts on
 an event about a participant, only the clerk of that participant is addressed.
 
+### Mail about a booked exam
+
+The placeholder `{examclerk}` is the name of the clerk of the exam. In a rule on an event it is the clerk of the
+participant the event is about, also in the mail to the examiner or to the clerk. Without a clerk it is empty.
+
+Create one rule per recipient, each reacting on the event "Booking slot booked":
+
+| Recipient | Condition |
+|-----------|-----------|
+| Participant | Select user from event, "User affected by the event" |
+| Examiner | Select teachers of a booking option |
+| Clerk | Clerk of the exam |
+
+Example text: `{firstnamerelated} {lastnamerelated}: {slotsbooked}, examiner {teacher}, clerk {examclerk}`. Use
+`{firstnamerelated}` and `{lastnamerelated}` for the participant, as `{firstname}` is the recipient of the mail.
+The examiner gets one mail per participant.
+
 ## Requirements
 
 - mod_booking 2026112000 or newer (booking restriction hook `bookingrestriction_interface`, condition

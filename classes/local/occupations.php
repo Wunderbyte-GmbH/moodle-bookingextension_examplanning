@@ -33,6 +33,30 @@ final class occupations {
     public const TABLE = 'bookingextension_examplanning_staff';
 
     /**
+     * The clerk of the newest exam of a participant in an option, booked or just cancelled.
+     *
+     * A cancelled exam counts too, so a mail about the cancellation can still name the clerk. The rule condition
+     * select_clerk_in_bo picks the same exam.
+     *
+     * @param int $optionid
+     * @param int $participantid user id
+     * @return int|null entity id of the clerk, null if there is none
+     */
+    public static function clerk_of_participant(int $optionid, int $participantid): ?int {
+        global $DB;
+
+        $records = $DB->get_records(
+            self::TABLE,
+            ['optionid' => $optionid, 'userid' => $participantid, 'role' => 'clerk'],
+            'id DESC',
+            'id, entityid',
+            0,
+            1
+        );
+        return $records ? (int)reset($records)->entityid : null;
+    }
+
+    /**
      * Adds the booked exams of the entity to the hook.
      *
      * @param collect_occupations $hook

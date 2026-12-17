@@ -108,6 +108,7 @@ $string['confirm_busy'] = 'The draft plan is being booked right now.';
 $string['confirm_empty'] = 'The draft plan has no participants.';
 $string['confirm_problems'] = 'Nothing is booked, because something has changed: {$a}';
 $string['confirm_unplanned'] = 'Nothing is booked, because these participants could not be planned: {$a}. Clarify it with the clerks and distribute again.';
+$string['examclerk'] = 'The clerk of the exam. In a rule on an event about a participant (e.g. "Booking slot booked"), the clerk of this participant, whoever gets the mail.';
 $string['examiner'] = 'Examiner (trainer)';
 $string['examiner_many'] = 'This option has more than one trainer. The trainer is the examiner, so the exams can only be planned with exactly one trainer.';
 $string['examiner_none'] = 'This option has no trainer yet. The trainer is the examiner, so the exams can only be planned once the option has exactly one trainer.';
