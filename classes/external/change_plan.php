@@ -17,6 +17,7 @@
 namespace bookingextension_examplanning\external;
 
 use bookingextension_examplanning\local\plan_editor;
+use core\notification;
 use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
@@ -51,7 +52,7 @@ final class change_plan extends external_api {
      * @param int $userid
      * @param string $kind
      * @param int $value
-     * @return array success
+     * @return array success, discarded
      */
     public static function execute(int $planid, int $userid, string $kind, int $value): array {
         global $USER;
@@ -63,6 +64,7 @@ final class change_plan extends external_api {
             'value' => $value,
         ]);
         get_targets::require_plan($params['planid']);
+        $discarded = null;
 
         switch ($params['kind']) {
             case get_targets::MOVE:
@@ -72,12 +74,21 @@ final class change_plan extends external_api {
                 plan_editor::swap($params['planid'], $params['userid'], $params['value']);
                 break;
             case get_targets::CLERK:
-                plan_editor::change_clerk($params['planid'], $params['userid'], $params['value'], (int)$USER->id);
+                $discarded = plan_editor::change_clerk(
+                    $params['planid'],
+                    $params['userid'],
+                    $params['value'],
+                    (int)$USER->id
+                );
                 break;
             default:
                 throw new \invalid_parameter_exception('Unknown kind ' . $params['kind']);
         }
-        return ['success' => true];
+        if ($discarded !== null) {
+            // The page loads itself again after the change and shows it then.
+            notification::warning(plan_editor::discarded_message($discarded));
+        }
+        return ['success' => true, 'discarded' => $discarded !== null];
     }
 
     /**
@@ -88,6 +99,7 @@ final class change_plan extends external_api {
     public static function execute_returns(): external_single_structure {
         return new external_single_structure([
             'success' => new external_value(PARAM_BOOL, 'The change is stored'),
+            'discarded' => new external_value(PARAM_BOOL, 'The draft plan no longer fitted the slots and was discarded'),
         ]);
     }
 }

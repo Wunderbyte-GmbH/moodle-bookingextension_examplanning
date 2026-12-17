@@ -88,6 +88,7 @@ $string['change_actions'] = 'Change';
 $string['change_clerk'] = 'Change clerk…';
 $string['change_current'] = '(now)';
 $string['change_day'] = 'Day';
+$string['change_discards'] = 'The times of the draft plan no longer fit the slots of the option. If you save another clerk, the draft plan is discarded and has to be distributed again.';
 $string['change_invalid'] = 'The change is not possible: {$a}';
 $string['change_move'] = 'Move to…';
 $string['change_noclerk'] = 'This person can not be a clerk of the option.';

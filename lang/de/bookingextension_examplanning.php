@@ -88,6 +88,7 @@ $string['change_actions'] = 'Ändern';
 $string['change_clerk'] = 'Protokollant ändern…';
 $string['change_current'] = '(jetzt)';
 $string['change_day'] = 'Tag';
+$string['change_discards'] = 'Die Zeiten des Vorab-Plans passen nicht mehr zu den Slots der Option. Wenn Sie einen anderen Protokollanten speichern, wird der Vorab-Plan verworfen und muss neu verteilt werden.';
 $string['change_invalid'] = 'Die Änderung ist nicht möglich: {$a}';
 $string['change_move'] = 'Verschieben nach…';
 $string['change_noclerk'] = 'Diese Person kann nicht Protokollant der Option sein.';

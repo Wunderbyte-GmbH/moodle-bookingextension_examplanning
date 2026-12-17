@@ -16,6 +16,8 @@
 
 namespace bookingextension_examplanning;
 
+use bookingextension_examplanning\external\change_plan;
+use bookingextension_examplanning\external\get_targets;
 use bookingextension_examplanning\local\assignments;
 use bookingextension_examplanning\local\clerk_sources;
 use bookingextension_examplanning\local\distribution\distribution_result;
@@ -23,6 +25,7 @@ use bookingextension_examplanning\local\option_slots;
 use bookingextension_examplanning\local\plan_editor;
 use bookingextension_examplanning\local\plan_store;
 use bookingextension_examplanning\local\planned_options;
+use core\notification;
 use local_entities\persons;
 use local_entities\planning_period;
 use local_entities\unavailability;
@@ -276,6 +279,48 @@ final class plan_editor_test extends \advanced_testcase {
         $assigned = assignments::get($this->optionid);
         $this->assertSame($this->clerks['c'], $assigned[$this->users['anna']]);
         $this->assertSame($this->clerks['a'], $assigned[$this->users['ben']]);
+    }
+
+    /**
+     * The menu "Change clerk" offers every clerk when the draft plan no longer fits, also an absent one, and says that
+     * the plan is discarded. Saving stores the clerk, discards the plan and leaves the other assignments as they are.
+     *
+     * @dataProvider outdated_provider
+     * @param array $fields the change of the slot configuration
+     * @return void
+     */
+    public function test_change_clerk_discards_an_outdated_plan(array $fields): void {
+        unavailability::replace_in_window($this->clerks['c'], $this->slots[0][0], $this->slots[0][1], [], [
+            ['starttime' => $this->slots[0][0], 'endtime' => $this->slots[0][1]],
+        ]);
+        $anna = $this->users['anna'];
+        $get = fn(): array => get_targets::clean_returnvalue(
+            get_targets::execute_returns(),
+            get_targets::execute($this->planid, $anna, get_targets::CLERK)
+        );
+        $fitting = $get();
+        $this->assertSame('', $fitting['hint']);
+        $this->assertNotSame('', array_column($fitting['targets'], 'reason', 'value')[$this->clerks['c']]);
+
+        $this->change_slots($fields);
+        $outdated = $get();
+        $this->assertSame(get_string('change_discards', 'bookingextension_examplanning'), $outdated['hint']);
+        $this->assertCount(3, $outdated['targets']);
+        $this->assertSame([''], array_values(array_unique(array_column($outdated['targets'], 'reason'))));
+
+        notification::fetch();
+        $result = change_plan::clean_returnvalue(
+            change_plan::execute_returns(),
+            change_plan::execute($this->planid, $anna, get_targets::CLERK, $this->clerks['c'])
+        );
+
+        $this->assertTrue($result['discarded']);
+        $this->assertSame(plan_store::SUPERSEDED, plan_store::get($this->planid)->status);
+        $assigned = assignments::get($this->optionid);
+        $this->assertSame($this->clerks['c'], $assigned[$anna]);
+        $this->assertSame($this->clerks['b'], $assigned[$this->users['ben']]);
+        $messages = array_map(static fn($n): string => $n->get_message(), notification::fetch());
+        $this->assertSame([get_string('assign_saved_discarded', 'bookingextension_examplanning')], $messages);
     }
 
     /**

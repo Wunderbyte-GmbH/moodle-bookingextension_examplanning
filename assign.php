@@ -172,12 +172,7 @@ if ($clerks !== null) {
         redirect($url, $e->getMessage(), null, \core\output\notification::NOTIFY_ERROR);
     }
     if ($discarded !== null) {
-        // A plan of the distribution of all exams is distributed again on the admin page, not here.
-        $batchurl = (new moodle_url('/mod/booking/bookingextension/examplanning/batch.php'))->out(false);
-        $message = empty($discarded->batchid)
-            ? get_string('assign_saved_discarded', 'bookingextension_examplanning')
-            : get_string('assign_saved_discarded_batch', 'bookingextension_examplanning', $batchurl);
-        redirect($url, $message, null, \core\output\notification::NOTIFY_WARNING);
+        redirect($url, plan_editor::discarded_message($discarded), null, \core\output\notification::NOTIFY_WARNING);
     }
     redirect($url, get_string('assign_saved', 'bookingextension_examplanning'), null, \core\output\notification::NOTIFY_SUCCESS);
 }

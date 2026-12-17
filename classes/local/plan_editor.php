@@ -142,19 +142,60 @@ final class plan_editor {
     /**
      * Gives a participant another clerk, in the draft plan and in the assignment.
      *
+     * A draft plan whose times no longer fit the slots of the option is discarded, as in save_assignments(): the clerk is
+     * only stored in the assignment.
+     *
      * @param int $planid
      * @param int $userid
      * @param int $clerkentityid
      * @param int $usermodified
-     * @return void
+     * @return \stdClass|null the draft plan that was discarded, null if it was not
      */
-    public static function change_clerk(int $planid, int $userid, int $clerkentityid, int $usermodified): void {
+    public static function change_clerk(int $planid, int $userid, int $clerkentityid, int $usermodified): ?\stdClass {
         global $DB;
 
+        $plan = self::ready_plan($planid);
+        $discarded = self::is_outdated($plan) ? $plan : null;
         $transaction = $DB->start_delegated_transaction();
-        $plan = self::apply_clerk($planid, $userid, $clerkentityid, $usermodified);
+        if ($discarded !== null) {
+            self::require_candidate((int)$plan->optionid, $clerkentityid);
+            plan_store::set_status($planid, plan_store::SUPERSEDED);
+            assignments::save((int)$plan->optionid, [$userid => $clerkentityid], $usermodified);
+        } else {
+            self::apply_clerk($planid, $userid, $clerkentityid, $usermodified);
+        }
         $transaction->allow_commit();
         clerk_enrolment::sync_options([(int)$plan->optionid]);
+        return $discarded;
+    }
+
+    /**
+     * Stops a change to a person who can not be a clerk of the option.
+     *
+     * @param int $optionid
+     * @param int $clerkentityid
+     * @return void
+     * @throws \moodle_exception
+     */
+    private static function require_candidate(int $optionid, int $clerkentityid): void {
+        if (!in_array($clerkentityid, clerk_candidates::for_option($optionid), true)) {
+            throw new \moodle_exception('change_noclerk', 'bookingextension_examplanning');
+        }
+    }
+
+    /**
+     * Tells that the clerks were saved and the draft plan was discarded, and where to distribute again.
+     *
+     * @param \stdClass $plan the discarded plan
+     * @return string HTML
+     */
+    public static function discarded_message(\stdClass $plan): string {
+        if (empty($plan->batchid)) {
+            return get_string('assign_saved_discarded', 'bookingextension_examplanning');
+        }
+        // A plan of the distribution of all exams is distributed again on the admin page.
+        $url = new \moodle_url('/mod/booking/bookingextension/examplanning/batch.php');
+        return get_string('assign_saved_discarded_batch', 'bookingextension_examplanning', $url->out(false));
     }
 
     /**
@@ -169,9 +210,7 @@ final class plan_editor {
      */
     private static function apply_clerk(int $planid, int $userid, int $clerkentityid, int $usermodified): \stdClass {
         $plan = self::ready_plan($planid);
-        if (!in_array($clerkentityid, clerk_candidates::for_option((int)$plan->optionid), true)) {
-            throw new \moodle_exception('change_noclerk', 'bookingextension_examplanning');
-        }
+        self::require_candidate((int)$plan->optionid, $clerkentityid);
         self::require_no_problem(self::validator($plan, [$clerkentityid])->check_clerk($userid, $clerkentityid));
         self::update_item($planid, $userid, ['clerkentityid' => $clerkentityid]);
         assignments::save((int)$plan->optionid, [$userid => $clerkentityid], $usermodified);

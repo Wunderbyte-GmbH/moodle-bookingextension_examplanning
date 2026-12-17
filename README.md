@@ -14,8 +14,8 @@ The trainer of a slot booking option plans the exams of all participants:
 5. A booked plan can be taken back before its first exam: all bookings are cancelled and the plan is a draft again.
 
 When the slots of the option change (duration, interval, buffer, validity), the times of an existing draft plan may no
-longer fit. Such a plan can not be booked. Saving the clerks on the exam planning page then saves the clerks and
-discards the draft plan, including changes made by hand; distribute again afterwards.
+longer fit. Such a plan can not be booked. Saving the clerks on the exam planning page, in the form or with "Change
+clerk…", then saves the clerks and discards the draft plan, including changes made by hand; distribute again afterwards.
 
 Participants of a planned option can not book a slot themselves.
 

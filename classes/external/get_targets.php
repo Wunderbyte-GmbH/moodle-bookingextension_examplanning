@@ -63,7 +63,7 @@ final class get_targets extends external_api {
      * @param int $planid
      * @param int $userid
      * @param string $kind
-     * @return array targets
+     * @return array targets, hint
      */
     public static function execute(int $planid, int $userid, string $kind): array {
         global $DB;
@@ -81,6 +81,7 @@ final class get_targets extends external_api {
         $reason = static fn(?array $problem): string => $problem === null ? '' : problem_text::describe($problem);
 
         $targets = [];
+        $hint = '';
         switch ($params['kind']) {
             case self::MOVE:
                 $validator = plan_editor::validator($plan);
@@ -111,9 +112,15 @@ final class get_targets extends external_api {
                 break;
             case self::CLERK:
                 $candidates = clerk_candidates::for_option($optionid);
-                $validator = plan_editor::validator($plan, $candidates);
                 $current = (int)($items[$params['userid']]->clerkentityid ?? 0);
-                foreach ($validator->clerk_targets($params['userid'], $candidates) as $entityid => $problem) {
+                if (plan_editor::is_outdated($plan)) {
+                    // The plan is discarded with the change, so nobody has to be free at its times.
+                    $hint = get_string('change_discards', 'bookingextension_examplanning');
+                    $problems = array_fill_keys($candidates, null);
+                } else {
+                    $problems = plan_editor::validator($plan, $candidates)->clerk_targets($params['userid'], $candidates);
+                }
+                foreach ($problems as $entityid => $problem) {
                     $record = $DB->get_record('local_entities', ['id' => $entityid]);
                     $targets[] = [
                         'value' => $entityid,
@@ -127,7 +134,7 @@ final class get_targets extends external_api {
             default:
                 throw new \invalid_parameter_exception('Unknown kind ' . $params['kind']);
         }
-        return ['targets' => $targets];
+        return ['targets' => $targets, 'hint' => $hint];
     }
 
     /**
@@ -144,6 +151,7 @@ final class get_targets extends external_api {
                 'current' => new external_value(PARAM_BOOL, 'What the participant has now'),
                 'reason' => new external_value(PARAM_TEXT, 'Why it does not work, empty if it does'),
             ])),
+            'hint' => new external_value(PARAM_TEXT, 'What else the change does, empty for nothing'),
         ]);
     }
 

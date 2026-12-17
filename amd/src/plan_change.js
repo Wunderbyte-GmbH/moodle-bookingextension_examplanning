@@ -141,6 +141,9 @@ const openDialog = async(planid, userid, kind, participant) => {
     } else {
         body = choices(response.targets, now);
     }
+    if (response.hint && response.targets.length) {
+        body = `<div class="alert alert-warning">${escape(response.hint)}</div>${body}`;
+    }
 
     const modal = await ModalSaveCancel.create({
         title: `${participant}: ${title}`,
@@ -171,9 +174,12 @@ const openDialog = async(planid, userid, kind, participant) => {
         Ajax.call([{
             methodname: 'bookingextension_examplanning_change_plan',
             args: {planid, userid, kind, value: target.value},
-        }])[0].then(() => {
+        }])[0].then((result) => {
             modal.destroy();
-            Notification.addNotification({message: saved, type: 'success'});
+            if (!result.discarded) {
+                // That the draft plan was discarded is shown by the page after it has loaded again.
+                Notification.addNotification({message: saved, type: 'success'});
+            }
             window.location.reload();
             return null;
         }).catch(Notification.exception);
